@@ -74,7 +74,7 @@
 - [x] **Commit 1:** `feat(weapon-ball): scaffold game manifest, module AGENTS.md, and scenario configs`
   - İş: `game.manifest.json`, `games/weapon-ball/AGENTS.md`, `index.html`, `src/sim/types.ts`, 4 hazır JSON senaryosu.
   - Kanıt: `npm run validate:manifests` ve `npm run typecheck`
-- [ ] **Commit 2:** `feat(weapon-ball): implement headless 120hz physics solver and 8-weapon combat engine`
+- [x] **Commit 2:** `feat(weapon-ball): implement headless 120hz physics solver and 8-weapon combat engine`
   - İş: `src/sim/weapons.ts`, `src/sim/physics.ts`, `src/sim/engine.ts`, `src/sim/index.ts` (8 silah, parry, hitstop, i-frames, mermi/AoE/zehir, shrink arena).
   - Kanıt: `npm run typecheck`
 - [ ] **Commit 3:** `feat(weapon-ball): add pickup mode, deterministic intro wheel, and match summary`
