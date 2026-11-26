@@ -76,4 +76,40 @@ describe('weapon-ball seed determinism', () => {
 
     expect(runA.events).not.toEqual(runB.events);
   });
+
+  it('produces identical replay for a 6-fighter custom multi-team scenario', () => {
+    const customScenario: ScenarioConfig = {
+      id: 'custom-3team-determinism',
+      name: 'Custom 2v2v2',
+      description: 'Three custom teams',
+      mode: 'custom',
+      seed: 5150,
+      weaponMode: 'fixed',
+      introWheel: false,
+      maxDurationSec: 60,
+      arena: {
+        initialSize: 880,
+        minSize: 380,
+        gravityEnabled: false,
+        shrinkArena: true,
+        shrinkRate: 6
+      },
+      fighters: [
+        { id: 'r1', label: 'R1', weaponId: 'sword', maxHp: 140, color: '#FF6464', team: 'Red', radiusScale: 1 },
+        { id: 'r2', label: 'R2', weaponId: 'bow', maxHp: 140, color: '#EAB308', team: 'Red', radiusScale: 0.9 },
+        { id: 'b1', label: 'B1', weaponId: 'shield', maxHp: 160, color: '#06B6D4', team: 'Blue', radiusScale: 1.1 },
+        { id: 'b2', label: 'B2', weaponId: 'staff', maxHp: 140, color: '#3B82F6', team: 'Blue', radiusScale: 1 },
+        { id: 'g1', label: 'G1', weaponId: 'dagger', maxHp: 140, color: '#22C55E', team: 'Green', radiusScale: 0.9 },
+        { id: 'g2', label: 'G2', weaponId: 'scythe', maxHp: 150, color: '#A855F7', team: 'Green', radiusScale: 1.05 }
+      ]
+    };
+
+    const runA = runMatchToEnd(customScenario);
+    const runB = runMatchToEnd(customScenario);
+
+    expect(runA.phase).toBe('finished');
+    expect(runA.summary).toEqual(runB.summary);
+    expect(runA.fighters).toEqual(runB.fighters);
+    expect(runA.events).toEqual(runB.events);
+  });
 });

@@ -19,7 +19,7 @@ export type WeaponKind =
   | 'contact';
 
 export type WeaponMode = 'fixed' | 'pickup';
-export type GameMode = '1v1' | 'battle-royale' | 'teamfight' | 'boss-raid';
+export type GameMode = '1v1' | 'battle-royale' | 'teamfight' | 'boss-raid' | 'custom';
 export type MatchPhase = 'intro_wheel' | 'countdown' | 'fighting' | 'finished';
 
 export interface WeaponSpec {

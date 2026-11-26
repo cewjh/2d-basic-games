@@ -413,4 +413,153 @@ describe('weapon-ball combat mechanics & invariants', () => {
       .filter((e) => e.payload.type === 'hit' && e.payload.attackerId === 'dagger');
     expect(hitEvents.length).toBe(1);
   });
+
+  it('prevents friendly fire across melee, bow, and staff teammates while damaging enemies', () => {
+    const scenario = makeCustomScenario(
+      'team-friendly-fire',
+      [
+        { id: 'a1', label: 'A1', weaponId: 'sword', maxHp: 300, color: '#FF6464', team: 'Team A' },
+        { id: 'a2', label: 'A2', weaponId: 'bow', maxHp: 300, color: '#EAB308', team: 'Team A' },
+        { id: 'a3', label: 'A3', weaponId: 'staff', maxHp: 300, color: '#3B82F6', team: 'Team A' },
+        { id: 'b1', label: 'B1', weaponId: 'dagger', maxHp: 220, color: '#22C55E', team: 'Team B' }
+      ],
+      { mode: 'teamfight', maxDurationSec: 30 }
+    );
+
+    const engine = new WeaponBallEngine(scenario);
+    for (let i = 0; i < SIM_HZ * 20; i += 1) {
+      if (engine.getState().phase === 'finished') {
+        break;
+      }
+      engine.stepFixedTick();
+    }
+
+    const teamAIds = new Set(['a1', 'a2', 'a3']);
+    const friendlyHits = engine
+      .getAllEvents()
+      .filter(
+        (e) =>
+          e.payload.type === 'hit' &&
+          teamAIds.has(e.payload.attackerId) &&
+          teamAIds.has(e.payload.victimId)
+      );
+    const friendlyParries = engine
+      .getAllEvents()
+      .filter(
+        (e) =>
+          e.payload.type === 'parry' &&
+          teamAIds.has(e.payload.fighterAId) &&
+          teamAIds.has(e.payload.fighterBId)
+      );
+    const enemyHits = engine
+      .getAllEvents()
+      .filter(
+        (e) =>
+          e.payload.type === 'hit' &&
+          teamAIds.has(e.payload.attackerId) &&
+          e.payload.victimId === 'b1'
+      );
+
+    expect(friendlyHits.length).toBe(0);
+    expect(friendlyParries.length).toBe(0);
+    expect(enemyHits.length).toBeGreaterThan(0);
+  });
+
+  it('resolves timeout winner by highest combined team HP rather than highest single fighter HP', () => {
+    const scenario = makeCustomScenario(
+      'team-timeout-hp',
+      [
+        { id: 'a1', label: 'A1', weaponId: 'shield', maxHp: 120, color: '#FF6464', team: 'Team A' },
+        { id: 'a2', label: 'A2', weaponId: 'shield', maxHp: 120, color: '#EAB308', team: 'Team A' },
+        { id: 'b1', label: 'B1', weaponId: 'shield', maxHp: 180, color: '#06B6D4', team: 'Team B' }
+      ],
+      { mode: 'teamfight', maxDurationSec: 15 }
+    );
+
+    const engine = new WeaponBallEngine(scenario);
+    for (let i = 0; i < SIM_HZ * 20; i += 1) {
+      if (engine.getState().phase === 'finished') {
+        break;
+      }
+      engine.stepFixedTick();
+    }
+
+    const summary = engine.getSummary();
+    expect(summary).not.toBeNull();
+    expect(summary!.reason).toBe('timeout');
+    expect(summary!.winnerTeam).toBe('Team A');
+    expect(summary!.winnerLabel).toBe('Team A');
+  });
+
+  it('uses team name as winnerLabel even when only one teammate survives in a team battle', () => {
+    const scenario = makeCustomScenario(
+      'team-single-survivor-label',
+      [
+        { id: 'a1', label: 'A · Sword', weaponId: 'sword', maxHp: 300, color: '#FF6464', team: 'Team A' },
+        { id: 'a2', label: 'A · Fragile', weaponId: 'unarmed', maxHp: 20, color: '#EAB308', team: 'Team A' },
+        { id: 'b1', label: 'B · Target', weaponId: 'unarmed', maxHp: 20, color: '#06B6D4', team: 'Team B' }
+      ],
+      { mode: 'teamfight', maxDurationSec: 30 }
+    );
+
+    const engine = new WeaponBallEngine(scenario);
+    advanceToFighting(engine);
+    const state = engine.getState();
+    // Simulate a2 and b1 both getting knocked out so only a1 remains from Team A
+    const a2 = state.fighters.find((f) => f.id === 'a2')!;
+    const b1 = state.fighters.find((f) => f.id === 'b1')!;
+    a2.hp = 0;
+    a2.alive = false;
+    b1.hp = 0;
+    b1.alive = false;
+
+    engine.stepFixedTick();
+    const summary = engine.getSummary();
+    expect(state.phase).toBe('finished');
+    expect(summary?.winnerTeam).toBe('Team A');
+    expect(summary?.winnerLabel).toBe('Team A');
+  });
+
+  it('clamps 12 large fighters inside small custom arena and finishes within bounded ticks', () => {
+    const weapons: WeaponId[] = ['sword', 'dagger', 'spear', 'shield', 'scythe', 'bow'];
+    const fighters = Array.from({ length: 12 }, (_, idx) => ({
+      id: `f-${idx}`,
+      label: `F${idx + 1}`,
+      weaponId: weapons[idx % weapons.length]!,
+      maxHp: 120,
+      radiusScale: 1.8,
+      color: '#FF6464',
+      team: idx < 6 ? 'Red' : 'Blue'
+    }));
+
+    const scenario = makeCustomScenario('custom-12-clamped', fighters, {
+      mode: 'custom',
+      maxDurationSec: 45,
+      arena: {
+        initialSize: 520,
+        minSize: 380,
+        gravityEnabled: false,
+        shrinkArena: true,
+        shrinkRate: 8
+      }
+    });
+
+    const engine = new WeaponBallEngine(scenario);
+    const { arena, fighters: spawned } = engine.getState();
+    for (const f of spawned) {
+      expect(f.x - f.radius).toBeGreaterThanOrEqual(arena.left - 1e-6);
+      expect(f.x + f.radius).toBeLessThanOrEqual(arena.right + 1e-6);
+      expect(f.y - f.radius).toBeGreaterThanOrEqual(arena.top - 1e-6);
+      expect(f.y + f.radius).toBeLessThanOrEqual(arena.bottom + 1e-6);
+    }
+
+    const maxTicks = SIM_HZ * 150;
+    for (let t = 0; t < maxTicks; t += 1) {
+      if (engine.getState().phase === 'finished') {
+        break;
+      }
+      engine.stepFixedTick();
+    }
+    expect(engine.getState().phase).toBe('finished');
+  });
 });

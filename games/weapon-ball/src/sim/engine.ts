@@ -39,6 +39,7 @@ import {
   isMeleeWeapon,
   WEAPON_SPECS
 } from './weapons';
+import { cloneScenario, isTeamBattle } from './scenario';
 
 export const SIM_HZ = 120;
 export const HIT_IFRAME_SEC = 0.16;
@@ -55,14 +56,6 @@ export const PICKUP_RADIUS = 24;
 export const MAX_REFLECT_COUNT = 4;
 export const DEFAULT_MAX_DURATION_SEC = 120;
 export const SUDDEN_DEATH_TIME_SEC = 60;
-
-function cloneScenario(scenario: ScenarioConfig): ScenarioConfig {
-  return {
-    ...scenario,
-    arena: { ...scenario.arena },
-    fighters: scenario.fighters.map((f) => ({ ...f }))
-  };
-}
 
 function pairKey(idA: string, idB: string): string {
   return idA < idB ? `${idA}::${idB}` : `${idB}::${idA}`;
@@ -198,6 +191,14 @@ export class WeaponBallEngine {
         y = centerY + Math.sin(angle) * orbitRadius;
         challengerSlot += 1;
       }
+
+      const halfArena = arenaSize * 0.5;
+      const minX = centerX - halfArena + radius;
+      const maxX = centerX + halfArena - radius;
+      const minY = centerY - halfArena + radius;
+      const maxY = centerY + halfArena - radius;
+      x = Math.max(minX, Math.min(maxX, x));
+      y = Math.max(minY, Math.min(maxY, y));
 
       const speed = this.rng.range(380, 460);
       const baseAngle = this.rng.range(0.25, Math.PI * 2 - 0.25);
@@ -1262,13 +1263,42 @@ export class WeaponBallEngine {
     let winnerLabel = 'Draw';
 
     if (aliveFighters.length > 0) {
-      const sorted = [...aliveFighters].sort((a, b) => b.hp - a.hp || b.stats.damageDealt - a.stats.damageDealt);
-      const top = sorted[0]!;
+      const teamGroups = new Map<
+        string,
+        { team: string; totalHp: number; totalDamage: number; fighters: FighterState[] }
+      >();
+      for (const f of aliveFighters) {
+        const entry = teamGroups.get(f.team);
+        if (entry) {
+          entry.totalHp += f.hp;
+          entry.totalDamage += f.stats.damageDealt;
+          entry.fighters.push(f);
+        } else {
+          teamGroups.set(f.team, {
+            team: f.team,
+            totalHp: f.hp,
+            totalDamage: f.stats.damageDealt,
+            fighters: [f]
+          });
+        }
+      }
+
+      const sortedTeams = [...teamGroups.values()].sort(
+        (a, b) => b.totalHp - a.totalHp || b.totalDamage - a.totalDamage
+      );
+      const winningTeam = sortedTeams[0]!;
+      const sortedMembers = [...winningTeam.fighters].sort(
+        (a, b) => b.hp - a.hp || b.stats.damageDealt - a.stats.damageDealt
+      );
+      const top = sortedMembers[0]!;
+
       winnerId = top.id;
-      winnerTeam = top.team;
-      winnerLabel = aliveFighters.every((f) => f.team === top.team) && aliveFighters.length > 1
-        ? top.team
-        : top.label;
+      winnerTeam = winningTeam.team;
+      const teamMatch =
+        isTeamBattle(this.state.fighters) ||
+        this.state.scenario.mode === 'teamfight' ||
+        this.state.scenario.mode === 'boss-raid';
+      winnerLabel = teamMatch ? winningTeam.team : top.label;
     }
 
     const statsPerFighter: MatchSummary['statsPerFighter'] = {};
