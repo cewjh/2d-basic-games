@@ -126,7 +126,7 @@
 - [x] **Commit 4:** `feat(core): add deterministic rng, fixed-step clock, event ledger, and game bridge`
   - İş: `packages/core/*`, `packages/core/AGENTS.md`, tüm unit testler (`rng`, `loop`, `events`, `manifest`, `bridge`).
   - Kanıt: `npm test -- packages/core`
-- [ ] **Commit 5:** `feat(audio): add procedural web audio synthesizer with headless fallback`
+- [x] **Commit 5:** `feat(audio): add procedural web audio synthesizer with headless fallback`
   - İş: `packages/audio/*`, `packages/audio/AGENTS.md`, `packages/audio/tests/synth.test.ts` (headless no-op + mute state testleri).
   - Kanıt: `npm test -- packages/audio`
 - [ ] **Commit 6:** `feat(hub): add multi-game iframe switcher hub and archive plan 1`

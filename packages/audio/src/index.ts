@@ -1,0 +1,1 @@
+export { ProceduralAudio } from './synth';
