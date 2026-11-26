@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+.DS_Store
+Thumbs.db
+assets/custom/
+games/*/scenarios/local/
+output/
+renders/
+*.mp4
+*.mkv
+*.mov
+*.webm
