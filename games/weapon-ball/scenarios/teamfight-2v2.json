@@ -1,0 +1,55 @@
+{
+  "id": "teamfight-2v2",
+  "name": "Teamfight 2v2",
+  "description": "Team A (Sword + Bow) vs Team B (Shield + Scythe).",
+  "mode": "teamfight",
+  "seed": 7788,
+  "weaponMode": "fixed",
+  "introWheel": false,
+  "maxDurationSec": 110,
+  "arena": {
+    "initialSize": 920,
+    "minSize": 380,
+    "gravityEnabled": false,
+    "shrinkArena": false,
+    "shrinkRate": 0
+  },
+  "fighters": [
+    {
+      "id": "tf-a1",
+      "label": "A · Sword",
+      "weaponId": "sword",
+      "maxHp": 150,
+      "color": "#FF6464",
+      "accentColor": "#FF4D2E",
+      "team": "Team A"
+    },
+    {
+      "id": "tf-a2",
+      "label": "A · Bow",
+      "weaponId": "bow",
+      "maxHp": 150,
+      "color": "#EAB308",
+      "accentColor": "#FF4D2E",
+      "team": "Team A"
+    },
+    {
+      "id": "tf-b1",
+      "label": "B · Shield",
+      "weaponId": "shield",
+      "maxHp": 150,
+      "color": "#D97706",
+      "accentColor": "#06B6D4",
+      "team": "Team B"
+    },
+    {
+      "id": "tf-b2",
+      "label": "B · Scythe",
+      "weaponId": "scythe",
+      "maxHp": 150,
+      "color": "#A855F7",
+      "accentColor": "#06B6D4",
+      "team": "Team B"
+    }
+  ]
+}

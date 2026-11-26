@@ -1,0 +1,35 @@
+{
+  "id": "1v1-classic",
+  "name": "1v1 Classic",
+  "description": "Sword vs Dagger klasik yerçekimli düello.",
+  "mode": "1v1",
+  "seed": 1337,
+  "weaponMode": "fixed",
+  "introWheel": false,
+  "maxDurationSec": 90,
+  "arena": {
+    "initialSize": 920,
+    "minSize": 380,
+    "gravityEnabled": true,
+    "shrinkArena": false,
+    "shrinkRate": 0
+  },
+  "fighters": [
+    {
+      "id": "sword-red",
+      "label": "Sword",
+      "weaponId": "sword",
+      "maxHp": 100,
+      "color": "#FF6464",
+      "team": "alpha"
+    },
+    {
+      "id": "dagger-green",
+      "label": "Dagger",
+      "weaponId": "dagger",
+      "maxHp": 100,
+      "color": "#22C55E",
+      "team": "beta"
+    }
+  ]
+}

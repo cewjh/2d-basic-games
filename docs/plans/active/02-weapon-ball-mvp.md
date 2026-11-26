@@ -71,7 +71,7 @@
   - `docs/plans/active/02-weapon-ball-mvp.md` → `docs/plans/archive/02-weapon-ball-mvp.md`
 
 ## 7. Atomic Commit Sequence
-- [ ] **Commit 1:** `feat(weapon-ball): scaffold game manifest, module AGENTS.md, and scenario configs`
+- [x] **Commit 1:** `feat(weapon-ball): scaffold game manifest, module AGENTS.md, and scenario configs`
   - İş: `game.manifest.json`, `games/weapon-ball/AGENTS.md`, `index.html`, `src/sim/types.ts`, 4 hazır JSON senaryosu.
   - Kanıt: `npm run validate:manifests` ve `npm run typecheck`
 - [ ] **Commit 2:** `feat(weapon-ball): implement headless 120hz physics solver and 8-weapon combat engine`

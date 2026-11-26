@@ -1,0 +1,56 @@
+{
+  "id": "boss-raid",
+  "name": "Boss Raid 3v1",
+  "description": "3 avcı dev 500 HP Giga Boss'a karşı.",
+  "mode": "boss-raid",
+  "seed": 9001,
+  "weaponMode": "fixed",
+  "introWheel": false,
+  "maxDurationSec": 120,
+  "arena": {
+    "initialSize": 920,
+    "minSize": 380,
+    "gravityEnabled": false,
+    "shrinkArena": false,
+    "shrinkRate": 0
+  },
+  "fighters": [
+    {
+      "id": "raid-spear",
+      "label": "Spear",
+      "weaponId": "spear",
+      "maxHp": 140,
+      "color": "#06B6D4",
+      "team": "Challengers",
+      "radiusScale": 1
+    },
+    {
+      "id": "raid-staff",
+      "label": "Staff",
+      "weaponId": "staff",
+      "maxHp": 140,
+      "color": "#3B82F6",
+      "team": "Challengers",
+      "radiusScale": 1
+    },
+    {
+      "id": "raid-dagger",
+      "label": "Dagger",
+      "weaponId": "dagger",
+      "maxHp": 140,
+      "color": "#22C55E",
+      "team": "Challengers",
+      "radiusScale": 1
+    },
+    {
+      "id": "raid-boss",
+      "label": "Giga Boss",
+      "weaponId": "sword",
+      "maxHp": 500,
+      "color": "#FF6464",
+      "accentColor": "#F59E0B",
+      "team": "Boss",
+      "radiusScale": 1.6
+    }
+  ]
+}
