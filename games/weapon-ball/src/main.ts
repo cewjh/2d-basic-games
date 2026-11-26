@@ -7,6 +7,8 @@ import { WeaponBallSoundMap } from './audio/soundMap';
 import { FxSystem } from './render/particles';
 import { WeaponBallRenderer } from './render/renderer';
 import {
+  cloneScenario,
+  normalizeScenario,
   SIM_HZ,
   WeaponBallEngine,
   type FighterConfig,
@@ -17,6 +19,7 @@ import {
 } from './sim';
 import type { TimedEvent } from '@games/core';
 import { WeaponBallControls } from './ui/controls';
+import { deleteCustomScenario, loadCustomScenarios, saveCustomScenario } from './ui/storage';
 
 export interface WeaponBallDriver {
   loadScenario: (scenario: ScenarioConfig) => void;
@@ -52,11 +55,13 @@ function bootstrap(): void {
     return;
   }
 
-  let currentScenario: ScenarioConfig = {
-    ...(PRESET_SCENARIOS[0]!),
-    arena: { ...PRESET_SCENARIOS[0]!.arena },
-    fighters: PRESET_SCENARIOS[0]!.fighters.map((f) => ({ ...f }))
+  let customScenarios: ScenarioConfig[] = loadCustomScenarios();
+
+  const findScenario = (id: string): ScenarioConfig | undefined => {
+    return findPreset(id) ?? customScenarios.find((s) => s.id === id);
   };
+
+  let currentScenario: ScenarioConfig = cloneScenario(PRESET_SCENARIOS[0]!);
 
   const engine = new WeaponBallEngine(currentScenario);
   const renderer = new WeaponBallRenderer();
@@ -81,11 +86,7 @@ function bootstrap(): void {
   window.addEventListener('keydown', unlockAudio, { passive: true });
 
   const applyAndReset = (nextScenario: ScenarioConfig): void => {
-    currentScenario = {
-      ...nextScenario,
-      arena: { ...nextScenario.arena },
-      fighters: nextScenario.fighters.map((f) => ({ ...f }))
-    };
+    currentScenario = cloneScenario(nextScenario);
     engine.reset(currentScenario);
     fx.reset();
     renderer.preloadAvatars(currentScenario.fighters);
@@ -106,6 +107,7 @@ function bootstrap(): void {
       if (live) {
         live.label = cfg.label;
         live.color = cfg.color;
+        live.accentColor = cfg.accentColor;
         live.avatarUrl = cfg.avatarUrl;
         live.hpDisplay = cfg.hpDisplay;
         live.stats.label = cfg.label;
@@ -115,9 +117,9 @@ function bootstrap(): void {
     renderer.render(ctx, state, fx);
   };
 
-  const controls = new WeaponBallControls(uiRoot, PRESET_SCENARIOS, currentScenario, {
+  const controls = new WeaponBallControls(uiRoot, PRESET_SCENARIOS, customScenarios, currentScenario, {
     onSelectScenario: (id) => {
-      const found = findPreset(id);
+      const found = findScenario(id);
       if (found) {
         applyAndReset(found);
       }
@@ -143,13 +145,36 @@ function bootstrap(): void {
     },
     onLiveVisualUpdate: (fighters) => {
       applyLiveVisuals(fighters);
+    },
+    onSaveCustomScenario: (scenario) => {
+      const nextToSave = cloneScenario(scenario);
+      if (findPreset(nextToSave.id)) {
+        nextToSave.id = `custom-${nextToSave.id}-${Date.now().toString(36)}`;
+      }
+      nextToSave.mode = 'custom';
+      const validated = normalizeScenario(nextToSave);
+      if (!validated.ok) {
+        return;
+      }
+      customScenarios = saveCustomScenario(validated.scenario);
+      controls.setCustomScenarios(customScenarios);
+      const saved = customScenarios.find((s) => s.id === validated.scenario.id) ?? validated.scenario;
+      applyAndReset(saved);
+    },
+    onDeleteCustomScenario: (scenarioId) => {
+      customScenarios = deleteCustomScenario(scenarioId);
+      controls.setCustomScenarios(customScenarios);
+      if (currentScenario.id === scenarioId) {
+        applyAndReset(PRESET_SCENARIOS[0]!);
+      }
     }
   });
 
   // Expose deterministic frame driver for headless visual/video export pipelines
   window.__WEAPON_BALL_DRIVER__ = {
     loadScenario: (scenario: ScenarioConfig) => {
-      applyAndReset(scenario);
+      const validated = normalizeScenario(scenario);
+      applyAndReset(validated.ok ? validated.scenario : scenario);
       renderer.render(ctx, engine.getState(), fx);
     },
     stepFrame: (fps = 60) => {
@@ -201,11 +226,14 @@ function bootstrap(): void {
         const payload = msg.payload as { scenarioId?: string } | ScenarioConfig | null;
         if (payload && typeof payload === 'object') {
           if ('fighters' in payload && Array.isArray(payload.fighters)) {
-            applyAndReset(payload);
+            const validated = normalizeScenario(payload);
+            if (validated.ok) {
+              applyAndReset(validated.scenario);
+            }
           } else if ('scenarioId' in payload && typeof payload.scenarioId === 'string') {
-            const preset = findPreset(payload.scenarioId);
-            if (preset) {
-              applyAndReset(preset);
+            const found = findScenario(payload.scenarioId);
+            if (found) {
+              applyAndReset(found);
             }
           }
         }

@@ -15,7 +15,7 @@
   - Proof: `npm run typecheck && npm test -- games/weapon-ball`
 - [x] **Commit 2:** `feat(weapon-ball): render team rings, grouped team HUD, and 12-fighter grid`
   - Proof: `npm run typecheck && npm test -- games/weapon-ball`
-- [ ] **Commit 3:** `feat(weapon-ball): add custom scenario builder, team editor, and persistence`
+- [x] **Commit 3:** `feat(weapon-ball): add custom scenario builder, team editor, and persistence`
   - Proof: `npm run verify`
 - [ ] **Commit 4:** `docs(weapon-ball): document custom mode builder and archive plan`
   - Proof: Browser Visual QA (`1440x900` + `390x844`, `0` console errors) + `npm run verify`
