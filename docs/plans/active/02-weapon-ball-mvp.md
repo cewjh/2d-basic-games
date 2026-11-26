@@ -80,7 +80,7 @@
 - [x] **Commit 3:** `feat(weapon-ball): add pickup mode, deterministic intro wheel, and match summary`
   - İş: `pickup` arena silah spawn/alma mantığı, deterministik `intro_wheel` fazı, `MatchSummary` (`winner`, `leadChanges`, hasar/parry istatistikleri).
   - Kanıt: `npm run typecheck`
-- [ ] **Commit 4:** `test(weapon-ball): add determinism, combat mechanics, no-hang, and headless-boundary tests`
+- [x] **Commit 4:** `test(weapon-ball): add determinism, combat mechanics, no-hang, and headless-boundary tests`
   - İş: `tests/determinism.test.ts` (aynı seed = birebir aynı final state + eventLog), `tests/mechanics.test.ts` (parry, i-frame, 8 silah scaling, shield reflect, pickup, introWheel, max-duration no-hang), `tests/boundary.test.ts` (`src/sim/` içinde `window`/`document`/`Canvas`/`AudioContext`/`Math.random`/`Date.now` olmadığını doğrular).
   - Kanıt: `npm test -- games/weapon-ball`
 - [ ] **Commit 5:** `feat(weapon-ball): implement 9:16 canvas renderer, visual juice, and optional avatar customization`
