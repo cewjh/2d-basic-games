@@ -123,7 +123,7 @@
 - [x] **Commit 3:** `docs(agents): add hierarchical AGENTS.md, architecture docs, and on-demand skills`
   - İş: Root `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/INVARIANTS.md`, 5 `.agents/skills/*/SKILL.md`, `assets/packs/README.md`, `assets/packs/.gitkeep`.
   - Kanıt: Root `AGENTS.md` satır sayısının `< 150` olduğunu doğrula.
-- [ ] **Commit 4:** `feat(core): add deterministic rng, fixed-step clock, event ledger, and game bridge`
+- [x] **Commit 4:** `feat(core): add deterministic rng, fixed-step clock, event ledger, and game bridge`
   - İş: `packages/core/*`, `packages/core/AGENTS.md`, tüm unit testler (`rng`, `loop`, `events`, `manifest`, `bridge`).
   - Kanıt: `npm test -- packages/core`
 - [ ] **Commit 5:** `feat(audio): add procedural web audio synthesizer with headless fallback`
