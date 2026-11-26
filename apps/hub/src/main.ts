@@ -1,7 +1,17 @@
+import './tokens.css';
 import './styles.css';
 import type { GameManifest } from '@games/core';
+import { createIcon } from './icons';
 import { HubPlayer } from './player';
 import { collectTags, filterGames, loadGames } from './registry';
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
 
 function bootstrap(): void {
   const app = document.getElementById('app');
@@ -15,38 +25,73 @@ function bootstrap(): void {
   let activeTag: string | null = null;
   let selectedId: string | null = allGames[0]?.id ?? null;
 
+  const skipLink = document.createElement('a');
+  skipLink.className = 'skip-link';
+  skipLink.href = '#hub-stage';
+  skipLink.textContent = 'Sahneye atla';
+
   const layout = document.createElement('div');
   layout.className = 'hub-layout';
 
   const sidebar = document.createElement('aside');
   sidebar.className = 'hub-sidebar';
+  sidebar.setAttribute('aria-label', 'Oyun kataloğu');
 
   const brand = document.createElement('div');
   brand.className = 'hub-brand';
-  brand.innerHTML = `
+
+  const brandMark = document.createElement('div');
+  brandMark.className = 'brand-mark';
+  brandMark.append(createIcon('logoMark', { size: 20 }));
+
+  const brandCopy = document.createElement('div');
+  brandCopy.className = 'brand-copy';
+  brandCopy.innerHTML = `
     <h1>2D Basic Games</h1>
-    <p>İzole Multi-Game Switcher Hub</p>
+    <p>İzole Arcade Switcher</p>
   `;
+  brand.append(brandMark, brandCopy);
+
+  const searchField = document.createElement('div');
+  searchField.className = 'search-field';
+
+  const searchIcon = createIcon('search', { size: 15, className: 'search-icon' });
 
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
+  searchInput.name = 'game-search';
+  searchInput.autocomplete = 'off';
+  searchInput.spellcheck = false;
   searchInput.className = 'search-input';
   searchInput.placeholder = 'Oyun veya etiket ara…';
   searchInput.setAttribute('aria-label', 'Oyun ara');
 
+  const searchKbd = document.createElement('kbd');
+  searchKbd.className = 'search-kbd';
+  searchKbd.setAttribute('aria-hidden', 'true');
+  searchKbd.textContent = '/';
+
+  searchField.append(searchIcon, searchInput, searchKbd);
+
   const tagBar = document.createElement('div');
   tagBar.className = 'tag-bar';
+  tagBar.setAttribute('role', 'group');
+  tagBar.setAttribute('aria-label', 'Etiket filtreleri');
 
   const listEl = document.createElement('div');
   listEl.className = 'game-list';
 
-  sidebar.append(brand, searchInput, tagBar, listEl);
+  const footer = document.createElement('div');
+  footer.className = 'rail-footer';
+  footer.innerHTML = `<span>${allGames.length} oyun</span><span>Vite MPA · iframe</span>`;
+
+  sidebar.append(brand, searchField, tagBar, listEl, footer);
 
   const mainStage = document.createElement('main');
   mainStage.className = 'hub-main';
 
   layout.append(sidebar, mainStage);
-  app.append(layout);
+  app.append(skipLink, layout);
 
   const player = new HubPlayer(mainStage);
 
@@ -60,6 +105,7 @@ function bootstrap(): void {
     allBtn.type = 'button';
     allBtn.className = `tag-pill${activeTag === null ? ' is-active' : ''}`;
     allBtn.textContent = 'Tümü';
+    allBtn.setAttribute('aria-pressed', String(activeTag === null));
     allBtn.addEventListener('click', () => {
       activeTag = null;
       renderTags();
@@ -70,8 +116,10 @@ function bootstrap(): void {
     for (const tag of allTags) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tag-pill${activeTag === tag ? ' is-active' : ''}`;
+      const isSelected = activeTag === tag;
+      btn.className = `tag-pill${isSelected ? ' is-active' : ''}`;
       btn.textContent = tag;
+      btn.setAttribute('aria-pressed', String(isSelected));
       btn.addEventListener('click', () => {
         activeTag = activeTag === tag ? null : tag;
         renderTags();
@@ -92,38 +140,59 @@ function bootstrap(): void {
     const visible = filterGames(allGames, searchQuery, activeTag);
 
     if (allGames.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'sidebar-empty';
-      empty.textContent =
-        'Henüz oyun eklenmedi — games/<slug>/game.manifest.json eklendiğinde otomatik görünür.';
-      listEl.append(empty);
+      const hint = document.createElement('div');
+      hint.className = 'rail-catalog-hint';
+      hint.append(createIcon('folderCode', { size: 16 }));
+      const hintText = document.createElement('span');
+      hintText.textContent = 'Katalog boş. İlk oyun eklendiğinde burada listelenecek.';
+      hint.append(hintText);
+      listEl.append(hint);
       return;
     }
 
     if (visible.length === 0) {
       const noMatch = document.createElement('div');
-      noMatch.className = 'sidebar-empty';
-      noMatch.textContent = 'Filtreye uygun oyun bulunamadı.';
+      noMatch.className = 'rail-catalog-hint';
+      const text = document.createElement('span');
+      text.textContent = 'Aramayla eşleşen oyun bulunamadı.';
+      noMatch.append(text);
       listEl.append(noMatch);
       return;
     }
 
     for (const game of visible) {
+      const isSelected = selectedId === game.id;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `game-card${selectedId === game.id ? ' is-selected' : ''}`;
+      card.className = `game-card${isSelected ? ' is-selected' : ''}`;
+      if (isSelected) {
+        card.setAttribute('aria-current', 'true');
+      }
+
+      const head = document.createElement('div');
+      head.className = 'game-card-head';
 
       const title = document.createElement('h3');
       title.textContent = game.title;
 
+      const ratio = document.createElement('span');
+      ratio.className = 'game-card-ratio';
+      ratio.textContent = game.aspectRatio;
+      head.append(title, ratio);
+
       const desc = document.createElement('p');
       desc.textContent = game.description;
 
-      const meta = document.createElement('div');
-      meta.className = 'game-card-meta';
-      meta.textContent = `${game.aspectRatio} • ${game.tags.join(', ')}`;
+      const tagsRow = document.createElement('div');
+      tagsRow.className = 'game-card-tags';
+      for (const tag of game.tags) {
+        const chip = document.createElement('span');
+        chip.className = 'game-card-tag';
+        chip.textContent = tag;
+        tagsRow.append(chip);
+      }
 
-      card.append(title, desc, meta);
+      card.append(head, desc, tagsRow);
       card.addEventListener('click', () => selectGame(game));
       listEl.append(card);
     }
@@ -132,6 +201,60 @@ function bootstrap(): void {
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value;
     renderList();
+  });
+
+  searchInput.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      if (searchInput.value) {
+        searchInput.value = '';
+        searchQuery = '';
+        renderList();
+      } else {
+        searchInput.blur();
+      }
+    }
+  });
+
+  window.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+
+    if (event.key === '/' && !isTypingTarget(event.target)) {
+      event.preventDefault();
+      searchInput.focus();
+      return;
+    }
+
+    if (isTypingTarget(event.target)) {
+      return;
+    }
+
+    switch (event.key.toLowerCase()) {
+      case ' ':
+        event.preventDefault();
+        player.togglePause();
+        break;
+      case 'r':
+        event.preventDefault();
+        player.resetGame();
+        break;
+      case '1':
+        player.setSpeed(0.5);
+        break;
+      case '2':
+        player.setSpeed(1);
+        break;
+      case '3':
+        player.setSpeed(2);
+        break;
+      case 'v':
+        player.toggleFrameMode();
+        break;
+      case 'f':
+        void player.toggleFullscreen();
+        break;
+    }
   });
 
   renderTags();
