@@ -83,7 +83,7 @@
 - [x] **Commit 4:** `test(weapon-ball): add determinism, combat mechanics, no-hang, and headless-boundary tests`
   - İş: `tests/determinism.test.ts` (aynı seed = birebir aynı final state + eventLog), `tests/mechanics.test.ts` (parry, i-frame, 8 silah scaling, shield reflect, pickup, introWheel, max-duration no-hang), `tests/boundary.test.ts` (`src/sim/` içinde `window`/`document`/`Canvas`/`AudioContext`/`Math.random`/`Date.now` olmadığını doğrular).
   - Kanıt: `npm test -- games/weapon-ball`
-- [ ] **Commit 5:** `feat(weapon-ball): implement 9:16 canvas renderer, visual juice, and optional avatar customization`
+- [x] **Commit 5:** `feat(weapon-ball): implement 9:16 canvas renderer, visual juice, and optional avatar customization`
   - İş: `src/render/assets.ts` (opsiyonel `avatarUrl` + kullanıcı görsel yükleme önbelleği), `src/render/particles.ts`, `src/render/renderer.ts` (9:16 arena, intro çark animasyonu, trail, kıvılcım, white hit flash, screen shake, floating damage, varsayılan ortada HP + avatar varsa daire kırpma + `badge/ring` HP).
   - Kanıt: `npm run typecheck && npm run build`
 - [ ] **Commit 6:** `feat(weapon-ball): wire procedural audio, control ui, hub bridge, and archive plan 2`
