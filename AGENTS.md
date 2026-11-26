@@ -1,0 +1,52 @@
+# AGENTS.md — 2d-basic-games
+
+Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict TypeScript, Vite MPA, Vitest).
+
+## Commands
+
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Vite dev server (opens Hub switcher) |
+| `npm run build` | Build MPA bundle (`index.html`, `apps/hub`, `games/*`) |
+| `npm run typecheck` | Run strict `tsc --noEmit` |
+| `npm test` | Run Vitest unit tests (Node environment) |
+| `npm run validate:manifests` | Validate `games/*/game.manifest.json` |
+| `npm run setup:hooks` | Configure native `.githooks/` (`core.hooksPath`) |
+| `npm run verify` | Full verification: `typecheck && test && validate:manifests && build` |
+
+## Folder Map
+
+- `apps/hub/` — Isolated `iframe` Hub switcher (`GameBridge` host, auto-discovers games).
+- `packages/core/` — `@games/core`: deterministic PRNG, fixed-step clock, event ledger, manifest validator, `GameBridge`, visual config.
+- `packages/audio/` — `@games/audio`: procedural Web Audio synthesizer with headless Node fallback.
+- `games/<slug>/` — Self-contained game folders (`game.manifest.json`, `index.html`, `src/sim/`, `src/render/`, `tests/`).
+- `assets/packs/` — License-safe shared assets (`assets/custom/` is gitignored).
+- `scripts/` — Hook installers and manifest/commit validators.
+- `docs/` — Architecture, invariants, live handoff (`NOW.md`), active/archived plans.
+- `.agents/skills/` — On-demand procedural skills.
+
+## Forbidden Import Boundaries
+
+1. `packages/*` MUST NOT import from `apps/*` or `games/*`.
+2. `games/*/src/sim/` MUST NOT import or reference DOM (`window`, `document`), `Canvas`, `AudioContext`, `Math.random()`, or `Date.now()`.
+3. `games/<a/>` MUST NOT import from `games/<b/>` (strict `1 game = 1 isolated folder`).
+
+## 2-Phase Planning & Fresh-Session Token Protocol
+
+- Active plans live in `docs/plans/active/`; completed plans move to `docs/plans/archive/`.
+- `docs/NOW.md` (<60 lines) tracks the current milestone and fresh-session handoff prompt.
+- Execute plans in atomic commits strictly within the plan's file scope, running proof commands before checking off each commit.
+
+## Git & Testing Rules
+
+- Conventional Commits enforced by `.githooks/commit-msg` (`feat|fix|docs|chore|test|refactor|...`).
+- Pre-commit runs `npm run typecheck` and `npm run validate:manifests`.
+- Never commit copyrighted assets, `assets/custom/`, `games/*/scenarios/local/`, `output/`, `renders/`, or video binaries.
+- `npm run verify` MUST pass before handoff or merge.
+
+## Reference Docs & Skills
+
+- Live Status & Handoff: [`docs/NOW.md`](./docs/NOW.md)
+- Architecture: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
+- Invariants: [`docs/INVARIANTS.md`](./docs/INVARIANTS.md)
+- Skills: [plan-feature](./.agents/skills/plan-feature/SKILL.md), [git-workflow](./.agents/skills/git-workflow/SKILL.md), [game-testing](./.agents/skills/game-testing/SKILL.md), [handoff](./.agents/skills/handoff/SKILL.md), [add-new-game](./.agents/skills/add-new-game/SKILL.md)

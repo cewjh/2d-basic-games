@@ -120,7 +120,7 @@
 - [x] **Commit 2:** `chore(hooks): add native git hooks, manifest validator, and ci workflow`
   - İş: `.githooks/pre-commit`, `.githooks/commit-msg`, `scripts/hooks/check-commit-msg.mjs`, `scripts/validate-manifests.mjs`, `scripts/setup-hooks.mjs`, `.github/workflows/ci.yml`, `npm run setup:hooks` çalıştır.
   - Kanıt: `npm run validate:manifests` ve `check-commit-msg.mjs` geçerli/geçersiz mesaj testi.
-- [ ] **Commit 3:** `docs(agents): add hierarchical AGENTS.md, architecture docs, and on-demand skills`
+- [x] **Commit 3:** `docs(agents): add hierarchical AGENTS.md, architecture docs, and on-demand skills`
   - İş: Root `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/INVARIANTS.md`, 5 `.agents/skills/*/SKILL.md`, `assets/packs/README.md`, `assets/packs/.gitkeep`.
   - Kanıt: Root `AGENTS.md` satır sayısının `< 150` olduğunu doğrula.
 - [ ] **Commit 4:** `feat(core): add deterministic rng, fixed-step clock, event ledger, and game bridge`
