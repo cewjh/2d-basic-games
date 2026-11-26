@@ -129,7 +129,7 @@
 - [x] **Commit 5:** `feat(audio): add procedural web audio synthesizer with headless fallback`
   - İş: `packages/audio/*`, `packages/audio/AGENTS.md`, `packages/audio/tests/synth.test.ts` (headless no-op + mute state testleri).
   - Kanıt: `npm test -- packages/audio`
-- [ ] **Commit 6:** `feat(hub): add multi-game iframe switcher hub and archive plan 1`
+- [x] **Commit 6:** `feat(hub): add multi-game iframe switcher hub and archive plan 1`
   - İş: `apps/hub/*`, `apps/hub/AGENTS.md`, root `index.html`, `npm run verify` tam geçiş, `npm run dev` ile Hub'ın hatasız açıldığını doğrula (HTTP 200 / tarayıcı kontrolü), bu planı `docs/plans/archive/01-repo-foundation.md` altına taşı, `docs/NOW.md` güncelle (<60 satır), commit + `git push -u origin main`.
   - Kanıt: `npm run verify` exit code 0 + `git log -n 6 --oneline`.
 

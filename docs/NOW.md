@@ -1,12 +1,14 @@
 # NOW — 2d-basic-games
 
 - **Last updated:** 2026-11-27
-- **Current milestone:** Planning complete; workspace has only planning docs (no Git repo or code initialized yet).
+- **Current milestone:** Plan 01 complete & archived (`cewjh/2d-basic-games` repo, native `.githooks/`, CI, AI harness, `@games/core`, `@games/audio`, and `apps/hub` iframe switcher verified).
 
 ## Next, in Order
-1. **Fresh Session #1:** Execute [`01-repo-foundation.md`](./plans/active/01-repo-foundation.md) — initialize public GitHub repo `cewjh/2d-basic-games`, monorepo, AI harness, `@games/core`, `@games/audio`, and `apps/hub` switcher.
-2. **Fresh Session #2:** Execute [`02-weapon-ball-mvp.md`](./plans/active/02-weapon-ball-mvp.md) — build first game (`games/weapon-ball/`).
-3. **Future (Out of Scope Now):** `03-block-breaker`, `04-ring-escape`, `05-territory-battle`, then headless video + AI-edit automation pipeline.
+1. **Fresh Session #2 (NOW):** Execute [`02-weapon-ball-mvp.md`](./plans/active/02-weapon-ball-mvp.md) — build first game (`games/weapon-ball/`).
+2. **Future (Out of Scope Now):** `03-block-breaker`, `04-ring-escape`, `05-territory-battle`, then headless video + AI-edit automation pipeline.
+
+## Fresh-Session Opener (Copy to Next Session)
+> `docs/NOW.md` ve `docs/plans/active/02-weapon-ball-mvp.md` dosyalarını oku. Sadece plandaki dosya kapsamı içinde kalarak Commit 1'den Commit 6'ya kadar sırayla uygula, her commit öncesi kanıt komutlarını çalıştırıp checkbox'ları işaretle. İş bitince görsel QA'yı doğrula, Plan 2'yi arşivleyip `docs/NOW.md` üzerinden handoff ver.
 
 ## Locked Project Decisions
 - **Git & Repo:** Public GitHub `cewjh/2d-basic-games`; repo-local identity `Semih <cewjh.i@gmail.com>`; custom/copyrighted assets, local scenarios, and video renders stay in `.gitignore`.
@@ -18,5 +20,6 @@
 - None.
 
 ## Standing Context (Read Only When Needed)
-- Repo & Hub Plan: [`docs/plans/active/01-repo-foundation.md`](./plans/active/01-repo-foundation.md)
-- Weapon Ball Plan: [`docs/plans/active/02-weapon-ball-mvp.md`](./plans/active/02-weapon-ball-mvp.md)
+- Active Plan: [`docs/plans/active/02-weapon-ball-mvp.md`](./plans/active/02-weapon-ball-mvp.md)
+- Archived Repo & Hub Plan: [`docs/plans/archive/01-repo-foundation.md`](./plans/archive/01-repo-foundation.md)
+- Architecture & Invariants: [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) | [`docs/INVARIANTS.md`](./INVARIANTS.md)
