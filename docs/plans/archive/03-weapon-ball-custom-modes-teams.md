@@ -1,6 +1,6 @@
 # Plan 03 — Weapon Ball Team System Fixes, Visualization & Custom Mode Builder
 
-- **Status:** Active
+- **Status:** Archived (Completed 2026-11-27)
 - **Scope:** `games/weapon-ball/` (simulation, canvas renderer, UI controls, local persistence, tests, and docs)
 - **Non-Goals:** Do NOT modify `packages/core/*`, `packages/audio/*`, `apps/hub/*`, or existing `games/weapon-ball/scenarios/*.json` schemas.
 
@@ -17,5 +17,5 @@
   - Proof: `npm run typecheck && npm test -- games/weapon-ball`
 - [x] **Commit 3:** `feat(weapon-ball): add custom scenario builder, team editor, and persistence`
   - Proof: `npm run verify`
-- [ ] **Commit 4:** `docs(weapon-ball): document custom mode builder and archive plan`
+- [x] **Commit 4:** `docs(weapon-ball): document custom mode builder and archive plan`
   - Proof: Browser Visual QA (`1440x900` + `390x844`, `0` console errors) + `npm run verify`

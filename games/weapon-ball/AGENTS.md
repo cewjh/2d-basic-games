@@ -6,12 +6,12 @@ Isolated 9:16 deterministic arena battler (`120 Hz` simulation, Canvas 2D, proce
 
 - `game.manifest.json` — Hub metadata (`id: "weapon-ball"`, `aspectRatio: "9:16"`).
 - `scenarios/` — Built-in JSON presets (`1v1-classic`, `battle-royale-8`, `teamfight-2v2`, `boss-raid`).
-- `src/sim/` — Pure headless simulation (`types.ts`, `weapons.ts`, `physics.ts`, `engine.ts`, `index.ts`).
-- `src/render/` — Visual presentation (`assets.ts`, `particles.ts`, `renderer.ts`) on `1080×1920`.
+- `src/sim/` — Pure headless simulation (`types.ts`, `weapons.ts`, `physics.ts`, `scenario.ts`, `engine.ts`, `index.ts`) supporting 2–12 fighters and custom team configs.
+- `src/render/` — Visual presentation (`assets.ts`, `particles.ts`, `renderer.ts`) on `1080×1920`, including team rings, grouped team HP bar, and 2/3-column card grid.
 - `src/audio/` — Maps `EventLedger` `SimEvent`s to `@games/audio` (`soundMap.ts`).
-- `src/ui/` — Bottom safe-dock & slide-up Control Deck (`controls.ts`).
+- `src/ui/` — Bottom safe-dock, 3-tab Mod & Takım Stüdyosu (`controls.ts`), and `localStorage`/JSON persistence (`storage.ts`).
 - `src/main.ts` — `requestAnimationFrame` driver, `GameBridge`, and `__WEAPON_BALL_DRIVER__` hook.
-- `tests/` — Determinism, combat mechanics/no-hang, and headless boundary tests.
+- `tests/` — Determinism, combat mechanics/no-hang, scenario validation, storage/JSON round-trip, and headless boundary tests.
 
 ## Invariants
 
