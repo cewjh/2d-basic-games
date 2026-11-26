@@ -117,7 +117,7 @@
 - [x] **Commit 1:** `chore(repo): initialize workspace tooling, gitignore, and github remote`
   - İş: `git init -b main`, lokal `user.name`/`user.email`, `.gitignore`, `.gitattributes`, `README.md`, `package.json`, `tsconfig.base.json`, `tsconfig.json`, `vitest.config.ts`, `vite.config.ts`, `npm install`, GitHub MCP ile public `cewjh/2d-basic-games` oluştur + `git remote add origin`.
   - Kanıt: `git status && git remote -v && npx tsc --version`
-- [ ] **Commit 2:** `chore(hooks): add native git hooks, manifest validator, and ci workflow`
+- [x] **Commit 2:** `chore(hooks): add native git hooks, manifest validator, and ci workflow`
   - İş: `.githooks/pre-commit`, `.githooks/commit-msg`, `scripts/hooks/check-commit-msg.mjs`, `scripts/validate-manifests.mjs`, `scripts/setup-hooks.mjs`, `.github/workflows/ci.yml`, `npm run setup:hooks` çalıştır.
   - Kanıt: `npm run validate:manifests` ve `check-commit-msg.mjs` geçerli/geçersiz mesaj testi.
 - [ ] **Commit 3:** `docs(agents): add hierarchical AGENTS.md, architecture docs, and on-demand skills`
