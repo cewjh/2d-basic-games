@@ -198,7 +198,21 @@ function bootstrap(): void {
     }
   };
 
+  let swallowSlashInput = false;
+
+  searchInput.addEventListener('beforeinput', (event: InputEvent) => {
+    if (swallowSlashInput && event.data === '/') {
+      event.preventDefault();
+      swallowSlashInput = false;
+    }
+  });
+
   searchInput.addEventListener('input', () => {
+    if (swallowSlashInput && searchInput.value === '/') {
+      searchInput.value = '';
+      swallowSlashInput = false;
+      return;
+    }
     searchQuery = searchInput.value;
     renderList();
   });
@@ -215,6 +229,12 @@ function bootstrap(): void {
     }
   });
 
+  window.addEventListener('keyup', (event: KeyboardEvent) => {
+    if (event.key === '/') {
+      swallowSlashInput = false;
+    }
+  });
+
   window.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) {
       return;
@@ -222,7 +242,11 @@ function bootstrap(): void {
 
     if (event.key === '/' && !isTypingTarget(event.target)) {
       event.preventDefault();
+      swallowSlashInput = true;
       searchInput.focus();
+      window.setTimeout(() => {
+        swallowSlashInput = false;
+      }, 150);
       return;
     }
 

@@ -730,16 +730,32 @@ code {
 
 @media (max-width: 899px) {
   .hub-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
   .hub-sidebar {
-    max-height: 220px;
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
     padding: var(--space-3);
     gap: var(--space-2);
     border-right: 0;
     border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .game-list {
+    flex: 0 1 auto;
+    max-height: 180px;
+  }
+
+  .hub-main {
+    flex: 1 0 auto;
+    height: auto;
+    min-height: 540px;
   }
 
   .rail-footer,
@@ -763,6 +779,16 @@ code {
 
   .stage-viewport {
     padding: var(--space-3);
+  }
+
+  .monitor-bezel.is-portrait {
+    width: 100%;
+    max-width: 360px;
+    height: auto;
+  }
+
+  .monitor-bezel.is-fit {
+    min-height: 460px;
   }
 }
 
