@@ -46,7 +46,7 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 ## Git & Testing Rules
 
 - Conventional Commits enforced by `.githooks/commit-msg` (`feat|fix|docs|chore|test|refactor|...`).
-- Pre-commit runs `npm run typecheck` and `npm run validate:manifests`.
+- Pre-commit runs `npm run typecheck`, `npm test`, and `npm run validate:manifests`.
 - Never commit copyrighted assets, `assets/custom/`, `games/*/scenarios/local/`, `output/`, `renders/`, or video binaries.
 - `npm run verify` MUST pass before handoff or merge.
 
@@ -55,4 +55,5 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 - Live Status & Handoff: [`docs/NOW.md`](./docs/NOW.md)
 - Architecture: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
 - Invariants: [`docs/INVARIANTS.md`](./docs/INVARIANTS.md)
+- Media & Audio Pipeline: [`docs/MEDIA_PIPELINE.md`](./docs/MEDIA_PIPELINE.md)
 - Skills: [plan-feature](./.agents/skills/plan-feature/SKILL.md), [git-workflow](./.agents/skills/git-workflow/SKILL.md), [game-testing](./.agents/skills/game-testing/SKILL.md), [handoff](./.agents/skills/handoff/SKILL.md), [add-new-game](./.agents/skills/add-new-game/SKILL.md)
