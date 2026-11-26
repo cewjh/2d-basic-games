@@ -15,8 +15,10 @@ import {
   stepBallMotion
 } from './physics';
 import type {
-  FighterConfig,
+  ArenaPickup,
   FighterState,
+  IntroWheelEntry,
+  IntroWheelState,
   MatchSummary,
   ProjectileState,
   ScenarioConfig,
@@ -26,6 +28,7 @@ import type {
 } from './types';
 import {
   applyWeaponScaling,
+  ARMED_WEAPON_IDS,
   createInitialScaling,
   getEffectiveBlastRadius,
   getEffectiveDamage,
@@ -42,7 +45,12 @@ export const PARRY_COOLDOWN_SEC = 0.12;
 export const PARRY_HITSTOP_SEC = 0.05;
 export const HIT_HITSTOP_SEC = 0.055;
 export const KO_HITSTOP_SEC = 0.09;
+export const INTRO_WHEEL_DURATION_SEC = 2.5;
 export const COUNTDOWN_DURATION_SEC = 0.8;
+export const PICKUP_INITIAL_DELAY_SEC = 0.8;
+export const PICKUP_INTERVAL_SEC = 3.2;
+export const MAX_ACTIVE_PICKUPS = 3;
+export const PICKUP_RADIUS = 24;
 export const MAX_REFLECT_COUNT = 4;
 export const DEFAULT_MAX_DURATION_SEC = 120;
 export const SUDDEN_DEATH_TIME_SEC = 60;
@@ -71,6 +79,9 @@ export class WeaponBallEngine {
   private hitCooldowns = new Map<string, number>();
   private parryCooldowns = new Map<string, number>();
   private nextProjectileSeq = 0;
+  private nextPickupSeq = 0;
+  private pickupSpawnTimerSec = PICKUP_INITIAL_DELAY_SEC;
+  private lastLeaderTeam: string | null = null;
 
   constructor(scenario: ScenarioConfig) {
     this.clock = new FixedStepClock({ hz: SIM_HZ, maxSubSteps: 8 });
@@ -103,6 +114,9 @@ export class WeaponBallEngine {
     this.hitCooldowns.clear();
     this.parryCooldowns.clear();
     this.nextProjectileSeq = 0;
+    this.nextPickupSeq = 0;
+    this.pickupSpawnTimerSec = PICKUP_INITIAL_DELAY_SEC;
+    this.lastLeaderTeam = null;
     this.state = this.buildInitialState(nextScenario);
   }
 
@@ -124,19 +138,20 @@ export class WeaponBallEngine {
   private buildInitialState(scenario: ScenarioConfig): SimState {
     const arena = createArenaBounds(scenario.arena);
     const fighters = this.spawnFighters(scenario, arena.centerX, arena.centerY, arena.size);
+    const introWheel = scenario.introWheel ? this.createIntroWheel(fighters) : null;
 
     return {
       tick: 0,
       elapsedSec: 0,
       fightElapsedSec: 0,
-      phase: 'countdown',
+      phase: scenario.introWheel ? 'intro_wheel' : 'countdown',
       countdownRemainingSec: COUNTDOWN_DURATION_SEC,
       hitstopRemainingSec: 0,
       arena,
       fighters,
       projectiles: [],
       pickups: [],
-      introWheel: null,
+      introWheel,
       leadChanges: 0,
       summary: null,
       scenario
@@ -195,7 +210,8 @@ export class WeaponBallEngine {
       }
 
       const team = cfg.team ?? cfg.id;
-      const startWeapon: WeaponId = scenario.weaponMode === 'pickup' ? 'unarmed' : cfg.weaponId;
+      const startWeapon: WeaponId =
+        scenario.introWheel || scenario.weaponMode === 'pickup' ? 'unarmed' : cfg.weaponId;
       const spinDir: 1 | -1 = i % 2 === 0 ? 1 : -1;
       const initialAngle = this.rng.range(0, Math.PI * 2);
 
@@ -288,6 +304,11 @@ export class WeaponBallEngine {
       }
     }
 
+    if (this.state.phase === 'intro_wheel') {
+      this.stepIntroWheel(dt);
+      return;
+    }
+
     if (this.state.phase === 'countdown') {
       this.state.countdownRemainingSec = Math.max(0, this.state.countdownRemainingSec - dt);
       if (this.state.countdownRemainingSec <= 0) {
@@ -310,6 +331,7 @@ export class WeaponBallEngine {
       shrinkArenaBounds(this.state.arena, 12 * dt);
     }
 
+    this.stepPickups(dt);
     this.stepFighterMotionAndWeapons(dt);
     this.stepRangedFiring(dt);
     this.resolveBallCollisionsAndContact();
@@ -317,6 +339,7 @@ export class WeaponBallEngine {
     this.resolveMeleeHits();
     this.stepProjectiles(dt);
     this.stepPoisonDot(dt);
+    this.updateLeadChanges();
     this.checkMatchCompletion();
   }
 
@@ -1018,6 +1041,204 @@ export class WeaponBallEngine {
 
   private findFighter(id: string): FighterState | undefined {
     return this.state.fighters.find((f) => f.id === id);
+  }
+
+  private createIntroWheel(fighters: readonly FighterState[]): IntroWheelState {
+    const pool = [...ARMED_WEAPON_IDS];
+    // Deterministic Fisher-Yates shuffle for varied distribution
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = this.rng.int(0, i);
+      const tmp = pool[i]!;
+      pool[i] = pool[j]!;
+      pool[j] = tmp;
+    }
+
+    const count = Math.max(1, fighters.length);
+    const entries: IntroWheelEntry[] = fighters.map((fighter, idx) => {
+      const weaponId = idx < pool.length ? pool[idx]! : this.rng.pick(ARMED_WEAPON_IDS);
+      const t = count === 1 ? 0.5 : idx / (count - 1);
+      const revealTimeSec = 1.2 + t * 1.05;
+      return {
+        fighterId: fighter.id,
+        fighterLabel: fighter.label,
+        targetWeaponId: weaponId,
+        revealTimeSec,
+        revealed: false
+      };
+    });
+
+    return {
+      active: true,
+      elapsedSec: 0,
+      durationSec: INTRO_WHEEL_DURATION_SEC,
+      wheelAngle: 0,
+      lastSegmentIndex: -1,
+      entries
+    };
+  }
+
+  private stepIntroWheel(dt: number): void {
+    const wheel = this.state.introWheel;
+    if (!wheel) {
+      this.state.phase = 'countdown';
+      return;
+    }
+
+    wheel.elapsedSec = Math.min(wheel.durationSec, wheel.elapsedSec + dt);
+    const progress = Math.min(1, wheel.elapsedSec / wheel.durationSec);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    wheel.wheelAngle = 4 * Math.PI * 2 * eased;
+
+    const segmentIndex = Math.floor(wheel.wheelAngle / (Math.PI / 4));
+    if (segmentIndex !== wheel.lastSegmentIndex) {
+      wheel.lastSegmentIndex = segmentIndex;
+      this.emit({ type: 'wheel_tick', segmentIndex });
+    }
+
+    for (const entry of wheel.entries) {
+      if (!entry.revealed && wheel.elapsedSec >= entry.revealTimeSec) {
+        this.lockWheelEntry(entry);
+      }
+    }
+
+    if (wheel.elapsedSec >= wheel.durationSec) {
+      for (const entry of wheel.entries) {
+        if (!entry.revealed) {
+          this.lockWheelEntry(entry);
+        }
+      }
+      wheel.active = false;
+      this.state.phase = 'countdown';
+      this.emit({ type: 'phase_change', from: 'intro_wheel', to: 'countdown' });
+    }
+  }
+
+  private lockWheelEntry(entry: IntroWheelEntry): void {
+    entry.revealed = true;
+    const fighter = this.findFighter(entry.fighterId);
+    if (fighter) {
+      fighter.weaponId = entry.targetWeaponId;
+      fighter.stats.weaponId = entry.targetWeaponId;
+      fighter.scaling = createInitialScaling();
+      fighter.fireCooldownSec = 0.3;
+    }
+    this.emit({
+      type: 'wheel_lock',
+      fighterId: entry.fighterId,
+      weaponId: entry.targetWeaponId
+    });
+  }
+
+  private stepPickups(dt: number): void {
+    if (this.state.scenario.weaponMode !== 'pickup') {
+      return;
+    }
+
+    const arena = this.state.arena;
+    const margin = Math.min(75, arena.size * 0.25);
+
+    // Clamp existing pickups inside shrinking arena
+    for (const pickup of this.state.pickups) {
+      pickup.x = Math.max(arena.left + margin, Math.min(arena.right - margin, pickup.x));
+      pickup.y = Math.max(arena.top + margin, Math.min(arena.bottom - margin, pickup.y));
+    }
+
+    const hasUnarmedAlive = this.state.fighters.some((f) => f.alive && f.weaponId === 'unarmed');
+    if (hasUnarmedAlive && this.state.pickups.length < MAX_ACTIVE_PICKUPS) {
+      this.pickupSpawnTimerSec -= dt;
+      if (this.pickupSpawnTimerSec <= 0) {
+        this.pickupSpawnTimerSec = PICKUP_INTERVAL_SEC;
+        const minX = arena.left + margin;
+        const maxX = Math.max(minX, arena.right - margin);
+        const minY = arena.top + margin;
+        const maxY = Math.max(minY, arena.bottom - margin);
+        const weaponId = this.rng.pick(ARMED_WEAPON_IDS);
+        this.nextPickupSeq += 1;
+        const pickup: ArenaPickup = {
+          id: `pickup-${this.nextPickupSeq}`,
+          weaponId,
+          x: this.rng.range(minX, maxX),
+          y: this.rng.range(minY, maxY),
+          radius: PICKUP_RADIUS,
+          spawnTimeSec: this.state.fightElapsedSec
+        };
+        this.state.pickups.push(pickup);
+        this.emit({
+          type: 'pickup_spawn',
+          pickupId: pickup.id,
+          weaponId,
+          x: pickup.x,
+          y: pickup.y
+        });
+      }
+    }
+
+    if (this.state.pickups.length === 0) {
+      return;
+    }
+
+    const remainingPickups: ArenaPickup[] = [];
+    for (const pickup of this.state.pickups) {
+      let claimed = false;
+      for (const fighter of this.state.fighters) {
+        if (!fighter.alive || fighter.weaponId !== 'unarmed') {
+          continue;
+        }
+        const dist = Math.hypot(fighter.x - pickup.x, fighter.y - pickup.y);
+        if (dist <= fighter.radius + pickup.radius) {
+          fighter.weaponId = pickup.weaponId;
+          fighter.stats.weaponId = pickup.weaponId;
+          fighter.scaling = createInitialScaling();
+          fighter.fireCooldownSec = 0.25;
+          claimed = true;
+          this.emit({
+            type: 'pickup',
+            fighterId: fighter.id,
+            weaponId: pickup.weaponId,
+            x: pickup.x,
+            y: pickup.y
+          });
+          break;
+        }
+      }
+      if (!claimed) {
+        remainingPickups.push(pickup);
+      }
+    }
+    this.state.pickups = remainingPickups;
+  }
+
+  private updateLeadChanges(): void {
+    const teamHps = new Map<string, number>();
+    for (const fighter of this.state.fighters) {
+      if (!fighter.alive) {
+        continue;
+      }
+      teamHps.set(fighter.team, (teamHps.get(fighter.team) ?? 0) + fighter.hp);
+    }
+    if (teamHps.size < 2) {
+      return;
+    }
+
+    let bestTeam: string | null = null;
+    let bestHp = -1;
+    let secondHp = -1;
+    for (const [team, totalHp] of teamHps) {
+      if (totalHp > bestHp) {
+        secondHp = bestHp;
+        bestHp = totalHp;
+        bestTeam = team;
+      } else if (totalHp > secondHp) {
+        secondHp = totalHp;
+      }
+    }
+
+    if (bestTeam !== null && bestHp > secondHp) {
+      if (this.lastLeaderTeam !== null && bestTeam !== this.lastLeaderTeam) {
+        this.state.leadChanges += 1;
+      }
+      this.lastLeaderTeam = bestTeam;
+    }
   }
 
   private checkMatchCompletion(): void {

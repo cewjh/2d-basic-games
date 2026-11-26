@@ -77,7 +77,7 @@
 - [x] **Commit 2:** `feat(weapon-ball): implement headless 120hz physics solver and 8-weapon combat engine`
   - İş: `src/sim/weapons.ts`, `src/sim/physics.ts`, `src/sim/engine.ts`, `src/sim/index.ts` (8 silah, parry, hitstop, i-frames, mermi/AoE/zehir, shrink arena).
   - Kanıt: `npm run typecheck`
-- [ ] **Commit 3:** `feat(weapon-ball): add pickup mode, deterministic intro wheel, and match summary`
+- [x] **Commit 3:** `feat(weapon-ball): add pickup mode, deterministic intro wheel, and match summary`
   - İş: `pickup` arena silah spawn/alma mantığı, deterministik `intro_wheel` fazı, `MatchSummary` (`winner`, `leadChanges`, hasar/parry istatistikleri).
   - Kanıt: `npm run typecheck`
 - [ ] **Commit 4:** `test(weapon-ball): add determinism, combat mechanics, no-hang, and headless-boundary tests`
