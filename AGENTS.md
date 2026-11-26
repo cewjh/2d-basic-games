@@ -23,6 +23,7 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 - `assets/packs/` — License-safe shared assets (`assets/custom/` is gitignored).
 - `scripts/` — Hook installers and manifest/commit validators.
 - `docs/` — Architecture, invariants, live handoff (`NOW.md`), active/archived plans.
+- `design-system/` — Locked visual tokens & anti-slop UI contract (`MASTER.md`).
 - `.agents/skills/` — On-demand procedural skills.
 
 ## Forbidden Import Boundaries
@@ -30,6 +31,11 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 1. `packages/*` MUST NOT import from `apps/*` or `games/*`.
 2. `games/*/src/sim/` MUST NOT import or reference DOM (`window`, `document`), `Canvas`, `AudioContext`, `Math.random()`, or `Date.now()`.
 3. `games/<a/>` MUST NOT import from `games/<b/>` (strict `1 game = 1 isolated folder`).
+
+## UI Design Contract & Anti-Slop Rules
+
+- Before modifying any UI (`apps/hub` or `games/*/src/ui/`), read [`design-system/2d-basic-games/MASTER.md`](./design-system/2d-basic-games/MASTER.md) and apply the global UI skills (`ui-ux-pro-max`, `frontend-design`, `design-system`, `web-design-guidelines`).
+- Never use raw hex values in component CSS when semantic/component tokens exist, never use emojis as UI icons, never use `transition: all`, and always keep `:focus-visible` + `prefers-reduced-motion` compliant.
 
 ## 2-Phase Planning & Fresh-Session Token Protocol
 
