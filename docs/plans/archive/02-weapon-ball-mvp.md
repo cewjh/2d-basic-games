@@ -86,7 +86,7 @@
 - [x] **Commit 5:** `feat(weapon-ball): implement 9:16 canvas renderer, visual juice, and optional avatar customization`
   - İş: `src/render/assets.ts` (opsiyonel `avatarUrl` + kullanıcı görsel yükleme önbelleği), `src/render/particles.ts`, `src/render/renderer.ts` (9:16 arena, intro çark animasyonu, trail, kıvılcım, white hit flash, screen shake, floating damage, varsayılan ortada HP + avatar varsa daire kırpma + `badge/ring` HP).
   - Kanıt: `npm run typecheck && npm run build`
-- [ ] **Commit 6:** `feat(weapon-ball): wire procedural audio, control ui, hub bridge, and archive plan 2`
+- [x] **Commit 6:** `feat(weapon-ball): wire procedural audio, control ui, hub bridge, and archive plan 2`
   - İş: `src/audio/soundMap.ts`, `src/ui/controls.ts` (mod/senaryo seçici, `fixed`/`pickup` + `introWheel` toggle, seed, opsiyonel dövüşçü renk/isim/resim özelleştirme, oynat/duraklat/hız/reset), `src/main.ts` (`GameBridge` + gelecek video export için temiz deterministik `stepFrame` kancası), tam `npm run verify`, tarayıcıda Hub üzerinden canlı 9:16 görsel QA, Plan 2'yi `docs/plans/archive/02-weapon-ball-mvp.md` altına taşı ve `docs/NOW.md` güncelle.
   - Kanıt: `npm run verify` exit code 0 + tarayıcı konsolunda 0 hata.
 

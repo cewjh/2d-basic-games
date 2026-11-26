@@ -1,28 +1,265 @@
+import { onBridgeMessage, sendToParent, type HubToGameMessage } from '@games/core';
 import classic1v1 from '../scenarios/1v1-classic.json';
+import battleRoyale8 from '../scenarios/battle-royale-8.json';
+import bossRaid from '../scenarios/boss-raid.json';
+import teamfight2v2 from '../scenarios/teamfight-2v2.json';
+import { WeaponBallSoundMap } from './audio/soundMap';
 import { FxSystem } from './render/particles';
 import { WeaponBallRenderer } from './render/renderer';
-import { WeaponBallEngine, type ScenarioConfig } from './sim';
+import {
+  SIM_HZ,
+  WeaponBallEngine,
+  type FighterConfig,
+  type MatchSummary,
+  type ScenarioConfig,
+  type SimEvent,
+  type SimState
+} from './sim';
+import type { TimedEvent } from '@games/core';
+import { WeaponBallControls } from './ui/controls';
 
-const canvas = document.getElementById('wb-canvas') as HTMLCanvasElement | null;
-const ctx = canvas?.getContext('2d') ?? null;
+export interface WeaponBallDriver {
+  loadScenario: (scenario: ScenarioConfig) => void;
+  stepFrame: (fps?: number) => SimState;
+  render: () => void;
+  getState: () => SimState;
+  getSummary: () => MatchSummary | null;
+  getEvents: () => readonly TimedEvent<SimEvent>[];
+}
 
-if (canvas && ctx) {
-  const engine = new WeaponBallEngine(classic1v1 as ScenarioConfig);
-  const renderer = new WeaponBallRenderer();
-  const fx = new FxSystem();
-  let lastTime = performance.now();
+declare global {
+  interface Window {
+    __WEAPON_BALL_DRIVER__?: WeaponBallDriver;
+  }
+}
 
-  const frame = (now: number): void => {
-    const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
-    lastTime = now;
-    engine.update(dt);
-    const events = engine.drainEvents();
-    const state = engine.getState();
-    fx.consumeEvents(events, state);
-    fx.update(dt, state);
-    renderer.render(ctx, state, fx);
-    window.requestAnimationFrame(frame);
+const PRESET_SCENARIOS: readonly ScenarioConfig[] = [
+  classic1v1 as ScenarioConfig,
+  battleRoyale8 as ScenarioConfig,
+  teamfight2v2 as ScenarioConfig,
+  bossRaid as ScenarioConfig
+];
+
+function findPreset(id: string): ScenarioConfig | undefined {
+  return PRESET_SCENARIOS.find((s) => s.id === id);
+}
+
+function bootstrap(): void {
+  const canvas = document.getElementById('wb-canvas') as HTMLCanvasElement | null;
+  const ctx = canvas?.getContext('2d') ?? null;
+  const uiRoot = document.getElementById('wb-ui-root');
+  if (!canvas || !ctx || !uiRoot) {
+    return;
+  }
+
+  let currentScenario: ScenarioConfig = {
+    ...(PRESET_SCENARIOS[0]!),
+    arena: { ...PRESET_SCENARIOS[0]!.arena },
+    fighters: PRESET_SCENARIOS[0]!.fighters.map((f) => ({ ...f }))
   };
 
-  window.requestAnimationFrame(frame);
+  const engine = new WeaponBallEngine(currentScenario);
+  const renderer = new WeaponBallRenderer();
+  const fx = new FxSystem();
+  const soundMap = new WeaponBallSoundMap();
+
+  const prefersReduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  fx.setReducedMotion(prefersReduced);
+  renderer.preloadAvatars(currentScenario.fighters);
+
+  let paused = false;
+  let speed = 1;
+  let matchEndSent = false;
+  let lastStatsPushAt = 0;
+
+  const unlockAudio = (): void => {
+    soundMap.unlock();
+  };
+  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
+
+  const applyAndReset = (nextScenario: ScenarioConfig): void => {
+    currentScenario = {
+      ...nextScenario,
+      arena: { ...nextScenario.arena },
+      fighters: nextScenario.fighters.map((f) => ({ ...f }))
+    };
+    engine.reset(currentScenario);
+    fx.reset();
+    renderer.preloadAvatars(currentScenario.fighters);
+    paused = false;
+    matchEndSent = false;
+    controls.setScenario(currentScenario);
+    controls.setPaused(false);
+  };
+
+  const applyLiveVisuals = (fighters: FighterConfig[]): void => {
+    const state = engine.getState();
+    currentScenario = {
+      ...currentScenario,
+      fighters: fighters.map((f) => ({ ...f }))
+    };
+    for (const cfg of fighters) {
+      const live = state.fighters.find((f) => f.id === cfg.id);
+      if (live) {
+        live.label = cfg.label;
+        live.color = cfg.color;
+        live.avatarUrl = cfg.avatarUrl;
+        live.hpDisplay = cfg.hpDisplay;
+        live.stats.label = cfg.label;
+      }
+    }
+    renderer.preloadAvatars(fighters);
+    renderer.render(ctx, state, fx);
+  };
+
+  const controls = new WeaponBallControls(uiRoot, PRESET_SCENARIOS, currentScenario, {
+    onSelectScenario: (id) => {
+      const found = findPreset(id);
+      if (found) {
+        applyAndReset(found);
+      }
+    },
+    onTogglePause: () => {
+      paused = !paused;
+      controls.setPaused(paused);
+    },
+    onReset: () => {
+      applyAndReset(currentScenario);
+    },
+    onToggleMute: () => {
+      soundMap.unlock();
+      soundMap.setMuted(!soundMap.isMuted());
+      controls.setMuted(soundMap.isMuted());
+    },
+    onSetSpeed: (nextSpeed) => {
+      speed = Math.max(0.25, Math.min(4, nextSpeed));
+      controls.setSpeed(speed);
+    },
+    onApplyScenario: (scenario) => {
+      applyAndReset(scenario);
+    },
+    onLiveVisualUpdate: (fighters) => {
+      applyLiveVisuals(fighters);
+    }
+  });
+
+  // Expose deterministic frame driver for headless visual/video export pipelines
+  window.__WEAPON_BALL_DRIVER__ = {
+    loadScenario: (scenario: ScenarioConfig) => {
+      applyAndReset(scenario);
+      renderer.render(ctx, engine.getState(), fx);
+    },
+    stepFrame: (fps = 60) => {
+      const safeFps = Math.max(1, fps);
+      const dt = 1 / safeFps;
+      const ticksPerFrame = Math.max(1, Math.round(SIM_HZ / safeFps));
+      for (let i = 0; i < ticksPerFrame; i += 1) {
+        engine.stepFixedTick();
+      }
+      const events = engine.drainEvents();
+      const state = engine.getState();
+      fx.consumeEvents(events, state);
+      fx.update(dt, state);
+      return state;
+    },
+    render: () => {
+      renderer.render(ctx, engine.getState(), fx);
+    },
+    getState: () => engine.getState(),
+    getSummary: () => engine.getSummary(),
+    getEvents: () => engine.getAllEvents()
+  };
+
+  // Wire Hub <-> iframe GameBridge
+  onBridgeMessage<HubToGameMessage>((msg) => {
+    switch (msg.type) {
+      case 'PAUSE':
+        paused = true;
+        controls.setPaused(true);
+        break;
+      case 'RESUME':
+        paused = false;
+        controls.setPaused(false);
+        break;
+      case 'RESET':
+        applyAndReset(currentScenario);
+        break;
+      case 'SET_SPEED':
+        if (Number.isFinite(msg.speed) && msg.speed > 0) {
+          speed = Math.max(0.25, Math.min(4, msg.speed));
+          controls.setSpeed(speed);
+        }
+        break;
+      case 'INIT_SCENARIO': {
+        const payload = msg.payload as { scenarioId?: string } | ScenarioConfig | null;
+        if (payload && typeof payload === 'object') {
+          if ('fighters' in payload && Array.isArray(payload.fighters)) {
+            applyAndReset(payload);
+          } else if ('scenarioId' in payload && typeof payload.scenarioId === 'string') {
+            const preset = findPreset(payload.scenarioId);
+            if (preset) {
+              applyAndReset(preset);
+            }
+          }
+        }
+        break;
+      }
+    }
+  });
+
+  sendToParent({ type: 'READY', gameId: 'weapon-ball' });
+
+  let lastTime = performance.now();
+  const loop = (now: number): void => {
+    const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+    lastTime = now;
+
+    if (!paused) {
+      const simDt = rawDt * speed;
+      engine.update(simDt);
+      const events = engine.drainEvents();
+      const state = engine.getState();
+      fx.consumeEvents(events, state);
+      fx.update(simDt, state);
+      soundMap.processEvents(events);
+
+      if (state.phase === 'fighting' && now - lastStatsPushAt >= 250) {
+        lastStatsPushAt = now;
+        sendToParent({
+          type: 'STATS_UPDATE',
+          payload: {
+            phase: state.phase,
+            elapsedSec: state.fightElapsedSec,
+            aliveCount: state.fighters.filter((f) => f.alive).length,
+            leadChanges: state.leadChanges
+          }
+        });
+      }
+
+      if (state.phase === 'finished' && !matchEndSent && state.summary) {
+        matchEndSent = true;
+        sendToParent({
+          type: 'MATCH_END',
+          payload: {
+            winnerId: state.summary.winnerId,
+            winnerTeam: state.summary.winnerTeam,
+            winnerLabel: state.summary.winnerLabel,
+            durationSec: state.summary.durationSec,
+            leadChanges: state.summary.leadChanges
+          }
+        });
+      }
+    }
+
+    renderer.render(ctx, engine.getState(), fx);
+    window.requestAnimationFrame(loop);
+  };
+
+  renderer.render(ctx, engine.getState(), fx);
+  window.requestAnimationFrame(loop);
 }
+
+bootstrap();

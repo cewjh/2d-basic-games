@@ -1,6 +1,6 @@
 import { validateManifest, type GameManifest } from '@games/core';
 
-const manifestModules = import.meta.glob('../../games/*/game.manifest.json', {
+const manifestModules = import.meta.glob('../../../games/*/game.manifest.json', {
   eager: true
 });
 
