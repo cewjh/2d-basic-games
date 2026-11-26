@@ -1,5 +1,6 @@
 import { createRng, EventLedger, FixedStepClock, type SeededRng, type TimedEvent } from '@games/core';
 import {
+  angleDiff,
   BASE_BALL_RADIUS,
   BASE_MAX_SPEED,
   clampFighterVelocity,
@@ -663,8 +664,8 @@ export class WeaponBallEngine {
         continue;
       }
 
-      const angleDelta = Math.abs(attacker.weaponAngle - attacker.prevWeaponAngle);
-      const subSteps = angleDelta > 0.22 && angleDelta < Math.PI ? 3 : 1;
+      const signedDelta = angleDiff(attacker.weaponAngle, attacker.prevWeaponAngle);
+      const subSteps = Math.abs(signedDelta) > 0.22 ? 3 : 1;
 
       for (const victim of fighters) {
         if (!victim.alive || victim.team === attacker.team) {
@@ -678,7 +679,7 @@ export class WeaponBallEngine {
         let hitResult: { hit: boolean; x: number; y: number } = { hit: false, x: 0, y: 0 };
         for (let s = 1; s <= subSteps; s += 1) {
           const t = s / subSteps;
-          const angle = attacker.prevWeaponAngle + (attacker.weaponAngle - attacker.prevWeaponAngle) * t;
+          const angle = normalizeAngle(attacker.prevWeaponAngle + signedDelta * t);
           const seg = getMeleeSegment(attacker, angle);
           const check = doesSegmentHitCircle(
             seg.ax,

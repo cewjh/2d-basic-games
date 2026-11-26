@@ -378,4 +378,39 @@ describe('weapon-ball combat mechanics & invariants', () => {
       expect(Object.keys(state.summary!.statsPerFighter).length).toBe(sc.fighters.length);
     }
   });
+
+  it('detects fast melee sweep across the 0 <-> 2pi angle wrap boundary', () => {
+    const scenario = makeCustomScenario('angle-wrap-test', [
+      { id: 'dagger', label: 'Dagger', weaponId: 'dagger', maxHp: 200, color: '#22C55E', team: 'A' },
+      { id: 'target', label: 'Target', weaponId: 'unarmed', maxHp: 200, color: '#CBD5E1', team: 'B' }
+    ]);
+    const engine = new WeaponBallEngine(scenario);
+    advanceToFighting(engine);
+
+    const state = engine.getState();
+    const dagger = state.fighters[0]!;
+    const target = state.fighters[1]!;
+
+    dagger.scaling.spinBonus = 22;
+    dagger.spinDir = 1;
+    dagger.weaponAngle = Math.PI * 2 - 0.12;
+    dagger.prevWeaponAngle = dagger.weaponAngle;
+    dagger.x = ARENA_CENTER_X - 70;
+    dagger.y = ARENA_CENTER_Y;
+    dagger.vx = 0;
+    dagger.vy = 320;
+
+    target.x = dagger.x + 139;
+    target.y = dagger.y;
+    target.vx = 0;
+    target.vy = 320;
+
+    engine.drainEvents();
+    engine.stepFixedTick();
+
+    const hitEvents = engine
+      .drainEvents()
+      .filter((e) => e.payload.type === 'hit' && e.payload.attackerId === 'dagger');
+    expect(hitEvents.length).toBe(1);
+  });
 });

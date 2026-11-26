@@ -153,6 +153,10 @@ function bootstrap(): void {
       renderer.render(ctx, engine.getState(), fx);
     },
     stepFrame: (fps = 60) => {
+      if (!paused) {
+        paused = true;
+        controls.setPaused(true);
+      }
       const safeFps = Math.max(1, fps);
       const dt = 1 / safeFps;
       const ticksPerFrame = Math.max(1, Math.round(SIM_HZ / safeFps));

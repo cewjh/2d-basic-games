@@ -1,6 +1,7 @@
 import type { HpDisplayMode } from '@games/core';
 import { createProceduralEmblemDataUrl } from '../render/assets';
-import type { FighterConfig, ScenarioConfig, WeaponMode } from '../sim/types';
+import type { FighterConfig, ScenarioConfig, WeaponId, WeaponMode } from '../sim/types';
+import { WEAPON_IDS, WEAPON_SPECS } from '../sim/weapons';
 
 type IconName = 'play' | 'pause' | 'reset' | 'volumeOn' | 'volumeOff' | 'sliders' | 'close' | 'dice' | 'upload' | 'spark';
 
@@ -171,6 +172,9 @@ export class WeaponBallControls {
     this.wheelToggleBtn.textContent = 'Intro Çarkı (2.5s)';
     this.wheelToggleBtn.addEventListener('click', () => {
       this.draft.introWheel = !this.draft.introWheel;
+      if (this.draft.introWheel) {
+        this.draft.weaponMode = 'fixed';
+      }
       this.syncState();
       this.callbacks.onApplyScenario(this.cloneScenario(this.draft));
     });
@@ -317,6 +321,20 @@ export class WeaponBallControls {
         this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
       });
 
+      const weaponSelect = document.createElement('select');
+      weaponSelect.className = 'wb-select';
+      weaponSelect.setAttribute('aria-label', `${fighter.label} silahı`);
+      for (const weaponId of WEAPON_IDS) {
+        const opt = document.createElement('option');
+        opt.value = weaponId;
+        opt.textContent = WEAPON_SPECS[weaponId].name;
+        weaponSelect.append(opt);
+      }
+      weaponSelect.value = fighter.weaponId;
+      weaponSelect.addEventListener('change', () => {
+        fighter.weaponId = weaponSelect.value as WeaponId;
+      });
+
       const hpSelect = document.createElement('select');
       hpSelect.className = 'wb-select';
       hpSelect.setAttribute('aria-label', `${fighter.label} HP stili`);
@@ -339,7 +357,7 @@ export class WeaponBallControls {
         this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
       });
 
-      topRow.append(colorInput, nameInput, hpSelect);
+      topRow.append(colorInput, nameInput, weaponSelect, hpSelect);
 
       const avatarRow = document.createElement('div');
       avatarRow.className = 'wb-row';
@@ -397,6 +415,9 @@ export class WeaponBallControls {
 
   private setWeaponMode(mode: WeaponMode): void {
     this.draft.weaponMode = mode;
+    if (mode === 'pickup') {
+      this.draft.introWheel = false;
+    }
     this.syncState();
     this.callbacks.onApplyScenario(this.cloneScenario(this.draft));
   }
