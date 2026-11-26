@@ -13,7 +13,7 @@
 ## Atomic Commit Checklist
 - [x] **Commit 1:** `feat(weapon-ball): fix team winner resolution and add scenario validator`
   - Proof: `npm run typecheck && npm test -- games/weapon-ball`
-- [ ] **Commit 2:** `feat(weapon-ball): render team rings, grouped team HUD, and 12-fighter grid`
+- [x] **Commit 2:** `feat(weapon-ball): render team rings, grouped team HUD, and 12-fighter grid`
   - Proof: `npm run typecheck && npm test -- games/weapon-ball`
 - [ ] **Commit 3:** `feat(weapon-ball): add custom scenario builder, team editor, and persistence`
   - Proof: `npm run verify`

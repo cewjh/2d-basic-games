@@ -4,6 +4,7 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH
 } from '../sim/physics';
+import { isTeamBattle, resolveTeamColorMap } from '../sim/scenario';
 import type { ArenaPickup, FighterState, ProjectileState, SimState, WeaponId } from '../sim/types';
 import {
   ARMED_WEAPON_IDS,
@@ -59,6 +60,9 @@ export class WeaponBallRenderer {
   }
 
   render(ctx: CanvasRenderingContext2D, state: SimState, fx: FxSystem): void {
+    const teamBattle = isTeamBattle(state.fighters);
+    const teamColors = teamBattle ? resolveTeamColorMap(state.fighters) : new Map<string, string>();
+
     ctx.save();
     ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
@@ -68,7 +72,7 @@ export class WeaponBallRenderer {
     this.drawStageGrid(ctx);
 
     // 2. Top Broadcast Header (y = 24..340)
-    this.drawTopHud(ctx, state);
+    this.drawTopHud(ctx, state, teamBattle, teamColors);
 
     // 3. Arena + Entities (with camera shake)
     const shake = fx.getShakeOffset();
@@ -90,7 +94,7 @@ export class WeaponBallRenderer {
       if (!fighter.alive) {
         continue;
       }
-      this.drawFighterBall(ctx, fighter);
+      this.drawFighterBall(ctx, fighter, teamBattle, teamColors);
     }
 
     for (const proj of state.projectiles) {
@@ -110,7 +114,7 @@ export class WeaponBallRenderer {
     ctx.restore();
 
     // 4. Bottom Fighter Stats Grid (y = 1335..1745) — leaves 1760..1920 clear for dock
-    this.drawBottomStats(ctx, state);
+    this.drawBottomStats(ctx, state, teamBattle, teamColors);
 
     ctx.restore();
   }
@@ -126,7 +130,12 @@ export class WeaponBallRenderer {
     ctx.restore();
   }
 
-  private drawTopHud(ctx: CanvasRenderingContext2D, state: SimState): void {
+  private drawTopHud(
+    ctx: CanvasRenderingContext2D,
+    state: SimState,
+    teamBattle: boolean,
+    teamColors: ReadonlyMap<string, string>
+  ): void {
     const padX = 44;
     const cardW = LOGICAL_WIDTH - padX * 2;
     drawRoundedRect(ctx, padX, 34, cardW, 298, 22);
@@ -141,7 +150,7 @@ export class WeaponBallRenderer {
     ctx.font = "700 44px 'Chakra Petch', sans-serif";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(state.scenario.name.toUpperCase(), padX + 28, 60);
+    ctx.fillText(state.scenario.name.toUpperCase(), padX + 28, 60, cardW - 250);
 
     // Timer (right aligned, tabular)
     ctx.textAlign = 'right';
@@ -158,6 +167,14 @@ export class WeaponBallRenderer {
         fg: '#F59E0B'
       }
     ];
+    if (state.scenario.mode === 'custom') {
+      pills.push({
+        text: 'CUSTOM',
+        bg: 'rgba(6, 182, 212, 0.14)',
+        border: '#06B6D4',
+        fg: '#06B6D4'
+      });
+    }
     if (state.scenario.introWheel) {
       pills.push({
         text: 'INTRO WHEEL',
@@ -220,16 +237,56 @@ export class WeaponBallRenderer {
       ctx.save();
       drawRoundedRect(ctx, barX, barY, barW, barH, 10);
       ctx.clip();
-      let cursorX = barX;
-      for (const f of state.fighters) {
-        if (f.hp <= 0) {
-          continue;
+
+      if (teamBattle) {
+        const teamHp = new Map<string, number>();
+        for (const f of state.fighters) {
+          if (f.hp <= 0) {
+            continue;
+          }
+          teamHp.set(f.team, (teamHp.get(f.team) ?? 0) + f.hp);
         }
-        const segW = (f.hp / totalAliveHp) * barW;
-        ctx.fillStyle = f.color;
-        ctx.fillRect(cursorX, barY, segW + 1, barH);
-        cursorX += segW;
+        const teamEntries = [...teamHp.entries()];
+        let cursorX = barX;
+        for (let i = 0; i < teamEntries.length; i += 1) {
+          const [team, hpSum] = teamEntries[i]!;
+          const segW = (hpSum / totalAliveHp) * barW;
+          const teamColor = teamColors.get(team) ?? '#FF4D2E';
+          ctx.fillStyle = teamColor;
+          ctx.fillRect(cursorX, barY, segW + 1, barH);
+
+          if (i > 0) {
+            ctx.fillStyle = '#0D0E11';
+            ctx.fillRect(cursorX - 1, barY, 2, barH);
+          }
+
+          if (teamEntries.length <= 4 && segW >= 110) {
+            const label = `${team} ${Math.ceil(hpSum)}`;
+            ctx.font = "700 16px 'JetBrains Mono', monospace";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(13, 14, 17, 0.85)';
+            ctx.strokeText(label, cursorX + segW * 0.5, barY + barH * 0.5 + 1, segW - 14);
+            ctx.fillStyle = '#F3F4F6';
+            ctx.fillText(label, cursorX + segW * 0.5, barY + barH * 0.5 + 1, segW - 14);
+          }
+
+          cursorX += segW;
+        }
+      } else {
+        let cursorX = barX;
+        for (const f of state.fighters) {
+          if (f.hp <= 0) {
+            continue;
+          }
+          const segW = (f.hp / totalAliveHp) * barW;
+          ctx.fillStyle = f.color;
+          ctx.fillRect(cursorX, barY, segW + 1, barH);
+          cursorX += segW;
+        }
       }
+
       ctx.restore();
     }
 
@@ -547,7 +604,12 @@ export class WeaponBallRenderer {
     ctx.restore();
   }
 
-  private drawFighterBall(ctx: CanvasRenderingContext2D, fighter: FighterState): void {
+  private drawFighterBall(
+    ctx: CanvasRenderingContext2D,
+    fighter: FighterState,
+    teamBattle: boolean,
+    teamColors: ReadonlyMap<string, string>
+  ): void {
     const { x, y, radius } = fighter;
     const avatarImg = this.avatarCache.get(fighter.avatarUrl);
     const hpMode = resolveHpDisplayMode({
@@ -558,8 +620,9 @@ export class WeaponBallRenderer {
     ctx.save();
 
     // Outer team/accent ring
-    if (fighter.accentColor) {
-      ctx.strokeStyle = fighter.accentColor;
+    const ringColor = fighter.accentColor ?? (teamBattle ? teamColors.get(fighter.team) : undefined);
+    if (ringColor) {
+      ctx.strokeStyle = ringColor;
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(x, y, radius + 4, 0, Math.PI * 2);
@@ -913,7 +976,12 @@ export class WeaponBallRenderer {
     ctx.restore();
   }
 
-  private drawBottomStats(ctx: CanvasRenderingContext2D, state: SimState): void {
+  private drawBottomStats(
+    ctx: CanvasRenderingContext2D,
+    state: SimState,
+    teamBattle: boolean,
+    teamColors: ReadonlyMap<string, string>
+  ): void {
     const fighters = state.fighters;
     const count = fighters.length;
     const padX = 44;
@@ -921,12 +989,20 @@ export class WeaponBallRenderer {
     const topY = 1335;
     const maxH = 408;
 
-    const cols = 2;
+    const cols = count > 8 ? 3 : 2;
     const rows = Math.max(1, Math.ceil(count / cols));
-    const gapX = 14;
+    const gapX = cols === 3 ? 10 : 14;
     const gapY = rows >= 4 ? 10 : 14;
-    const cardW = (totalW - gapX) / cols;
+    const cardW = (totalW - gapX * (cols - 1)) / cols;
     const cardH = Math.min(180, (maxH - gapY * (rows - 1)) / rows);
+
+    const isThreeCol = cols === 3;
+    const nameFontSize = isThreeCol ? 18 : rows >= 4 ? 22 : 26;
+    const detailFontSize = isThreeCol ? 14 : rows >= 4 ? 17 : 20;
+    const hpFontSize = isThreeCol ? 18 : rows >= 4 ? 22 : 26;
+    const swatchRadius = isThreeCol ? 8 : 11;
+    const swatchOffsetX = isThreeCol ? 22 : 26;
+    const textStartX = isThreeCol ? 38 : 46;
 
     for (let i = 0; i < count; i += 1) {
       const f = fighters[i]!;
@@ -934,6 +1010,7 @@ export class WeaponBallRenderer {
       const row = Math.floor(i / cols);
       const x = padX + col * (cardW + gapX);
       const y = topY + row * (cardH + gapY);
+      const teamColor = teamBattle ? (teamColors.get(f.team) ?? f.accentColor ?? f.color) : f.color;
 
       ctx.save();
       drawRoundedRect(ctx, x, y, cardW, cardH, 14);
@@ -947,35 +1024,59 @@ export class WeaponBallRenderer {
         ctx.globalAlpha = 0.52;
       }
 
+      if (teamBattle) {
+        ctx.save();
+        drawRoundedRect(ctx, x, y, cardW, cardH, 14);
+        ctx.clip();
+        ctx.fillStyle = teamColor;
+        ctx.fillRect(x, y, 6, cardH);
+        ctx.restore();
+      }
+
       // Color swatch
       ctx.fillStyle = f.color;
       ctx.beginPath();
-      ctx.arc(x + 26, y + cardH * 0.34, 11, 0, Math.PI * 2);
+      ctx.arc(x + swatchOffsetX, y + cardH * 0.34, swatchRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Name + Weapon + Scaling
-      ctx.textAlign = 'left';
+      // HP numeric (measure first to bound label width cleanly)
+      const hpLabel = `${Math.ceil(f.hp)}/${f.maxHp}`;
+      ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#F3F4F6';
-      ctx.font = `700 ${rows >= 4 ? 22 : 26}px 'Plus Jakarta Sans', sans-serif`;
-      ctx.fillText(f.label, x + 46, y + cardH * 0.32);
+      ctx.font = `700 ${hpFontSize}px 'JetBrains Mono', monospace`;
+      const hpWidth = ctx.measureText(hpLabel).width;
+      ctx.fillText(hpLabel, x + cardW - 14, y + cardH * 0.34);
 
+      // Name
+      const maxLabelW = Math.max(40, cardW - textStartX - hpWidth - 22);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#F3F4F6';
+      ctx.font = `700 ${nameFontSize}px 'Plus Jakarta Sans', sans-serif`;
+      ctx.fillText(f.label, x + textStartX, y + cardH * 0.32, maxLabelW);
+
+      // Weapon + Scaling (+ Team tag on right when teamBattle)
       const weaponSpec = WEAPON_SPECS[f.weaponId];
       const scaleDetail = this.formatScalingMetric(f);
-      ctx.fillStyle = weaponSpec.color;
-      ctx.font = `600 ${rows >= 4 ? 17 : 20}px 'JetBrains Mono', monospace`;
-      ctx.fillText(`${weaponSpec.name} · ${scaleDetail}`, x + 46, y + cardH * 0.62);
+      let teamTagW = 0;
+      if (teamBattle) {
+        ctx.font = `700 ${Math.max(12, detailFontSize - 2)}px 'JetBrains Mono', monospace`;
+        teamTagW = Math.min(isThreeCol ? 72 : 110, ctx.measureText(f.team).width);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = teamColor;
+        ctx.fillText(f.team, x + cardW - 14, y + cardH * 0.62, isThreeCol ? 72 : 110);
+      }
 
-      // HP numeric
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#F3F4F6';
-      ctx.font = `700 ${rows >= 4 ? 22 : 26}px 'JetBrains Mono', monospace`;
-      ctx.fillText(`${Math.ceil(f.hp)}/${f.maxHp}`, x + cardW - 18, y + cardH * 0.34);
+      const maxDetailW = Math.max(40, cardW - textStartX - (teamBattle ? teamTagW + 24 : 18));
+      ctx.textAlign = 'left';
+      ctx.fillStyle = weaponSpec.color;
+      ctx.font = `600 ${detailFontSize}px 'JetBrains Mono', monospace`;
+      ctx.fillText(`${weaponSpec.name} · ${scaleDetail}`, x + textStartX, y + cardH * 0.62, maxDetailW);
 
       // Mini HP bar
-      const barX = x + 18;
-      const barW = cardW - 36;
-      const barY = y + cardH - 18;
+      const barX = x + 16;
+      const barW = cardW - 32;
+      const barY = y + cardH - 16;
       const ratio = Math.max(0, Math.min(1, f.hp / Math.max(1, f.maxHp)));
       drawRoundedRect(ctx, barX, barY, barW, 8, 4);
       ctx.fillStyle = '#232732';
