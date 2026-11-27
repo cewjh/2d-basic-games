@@ -46,10 +46,7 @@ function bootstrap(): void {
 
   const brandCopy = document.createElement('div');
   brandCopy.className = 'brand-copy';
-  brandCopy.innerHTML = `
-    <h1>2D Basic Games</h1>
-    <p>İzole Arcade Switcher</p>
-  `;
+  brandCopy.innerHTML = `<h1>2D Basic Games</h1>`;
   brand.append(brandMark, brandCopy);
 
   const searchField = document.createElement('div');
@@ -63,7 +60,7 @@ function bootstrap(): void {
   searchInput.autocomplete = 'off';
   searchInput.spellcheck = false;
   searchInput.className = 'search-input';
-  searchInput.placeholder = 'Oyun veya etiket ara…';
+  searchInput.placeholder = 'Oyun ara…';
   searchInput.setAttribute('aria-label', 'Oyun ara');
 
   const searchKbd = document.createElement('kbd');
@@ -81,11 +78,11 @@ function bootstrap(): void {
   const listEl = document.createElement('div');
   listEl.className = 'game-list';
 
-  const footer = document.createElement('div');
-  footer.className = 'rail-footer';
-  footer.innerHTML = `<span>${allGames.length} oyun</span><span>Vite MPA · iframe</span>`;
-
-  sidebar.append(brand, searchField, tagBar, listEl, footer);
+  if (allGames.length > 1) {
+    sidebar.append(brand, searchField, tagBar, listEl);
+  } else {
+    sidebar.append(brand, listEl);
+  }
 
   const mainStage = document.createElement('main');
   mainStage.className = 'hub-main';
@@ -174,25 +171,12 @@ function bootstrap(): void {
 
       const title = document.createElement('h3');
       title.textContent = game.title;
-
-      const ratio = document.createElement('span');
-      ratio.className = 'game-card-ratio';
-      ratio.textContent = game.aspectRatio;
-      head.append(title, ratio);
+      head.append(title);
 
       const desc = document.createElement('p');
       desc.textContent = game.description;
 
-      const tagsRow = document.createElement('div');
-      tagsRow.className = 'game-card-tags';
-      for (const tag of game.tags) {
-        const chip = document.createElement('span');
-        chip.className = 'game-card-tag';
-        chip.textContent = tag;
-        tagsRow.append(chip);
-      }
-
-      card.append(head, desc, tagsRow);
+      card.append(head, desc);
       card.addEventListener('click', () => selectGame(game));
       listEl.append(card);
     }
@@ -240,7 +224,7 @@ function bootstrap(): void {
       return;
     }
 
-    if (event.key === '/' && !isTypingTarget(event.target)) {
+    if (allGames.length > 1 && event.key === '/' && !isTypingTarget(event.target)) {
       event.preventDefault();
       swallowSlashInput = true;
       searchInput.focus();

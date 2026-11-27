@@ -8,14 +8,11 @@ import {
 import { createIcon } from './icons';
 
 type FrameMode = 'portrait' | 'fit';
-type BridgeStatusState = 'standby' | 'loading' | 'live' | 'ended';
 
 export class HubPlayer {
   private readonly root: HTMLElement;
   private iframe: HTMLIFrameElement | null = null;
   private stageViewport: HTMLElement | null = null;
-  private statusEl: HTMLElement | null = null;
-  private statusTextEl: HTMLElement | null = null;
   private pauseBtn: HTMLButtonElement | null = null;
   private resetBtn: HTMLButtonElement | null = null;
   private fullscreenBtn: HTMLButtonElement | null = null;
@@ -109,23 +106,9 @@ export class HubPlayer {
     const toolbar = document.createElement('header');
     toolbar.className = 'hub-toolbar';
 
-    // Frame mode segmented control
-    const modeSegment = document.createElement('div');
-    modeSegment.className = 'segmented-control';
-    modeSegment.setAttribute('role', 'group');
-    modeSegment.setAttribute('aria-label', 'Sahne oranı');
-
-    this.portraitBtn = this.makeSegmentButton('9:16 Dikey', 'portraitFrame', () => {
-      this.setFrameMode('portrait');
-    });
-    this.fitBtn = this.makeSegmentButton('Sığdır', 'fitFrame', () => {
-      this.setFrameMode('fit');
-    });
-    modeSegment.append(this.portraitBtn, this.fitBtn);
-
-    // Transport actions
-    const transportGroup = document.createElement('div');
-    transportGroup.className = 'toolbar-group';
+    // Left: Playback & Speed
+    const leftGroup = document.createElement('div');
+    leftGroup.className = 'toolbar-group';
 
     this.pauseBtn = this.makeActionButton('Duraklat', 'pause', () => {
       this.togglePause();
@@ -133,13 +116,11 @@ export class HubPlayer {
     this.resetBtn = this.makeActionButton('Yeniden Başlat', 'reset', () => {
       this.resetGame();
     });
-    transportGroup.append(modeSegment, this.pauseBtn, this.resetBtn);
 
-    // Speed segmented control
     const speedSegment = document.createElement('div');
     speedSegment.className = 'segmented-control';
     speedSegment.setAttribute('role', 'group');
-    speedSegment.setAttribute('aria-label', 'Simülasyon hızı');
+    speedSegment.setAttribute('aria-label', 'Oyun hızı');
 
     for (const rate of [0.5, 1, 2]) {
       const btn = document.createElement('button');
@@ -153,49 +134,38 @@ export class HubPlayer {
       speedSegment.append(btn);
     }
 
-    // Status + Fullscreen
+    leftGroup.append(this.pauseBtn, this.resetBtn, speedSegment);
+
+    // Right: Aspect & Fullscreen
     const rightGroup = document.createElement('div');
     rightGroup.className = 'toolbar-group';
 
-    this.statusEl = document.createElement('div');
-    this.statusEl.className = 'bridge-status';
-    this.statusEl.setAttribute('role', 'status');
-    this.statusEl.setAttribute('aria-live', 'polite');
-    this.statusEl.dataset.state = 'standby';
+    const modeSegment = document.createElement('div');
+    modeSegment.className = 'segmented-control';
+    modeSegment.setAttribute('role', 'group');
+    modeSegment.setAttribute('aria-label', 'Sahne oranı');
 
-    const statusDot = document.createElement('span');
-    statusDot.className = 'status-dot';
-    statusDot.setAttribute('aria-hidden', 'true');
-
-    this.statusTextEl = document.createElement('span');
-    this.statusTextEl.textContent = 'Sinyal bekleniyor';
-    this.statusEl.append(statusDot, this.statusTextEl);
+    this.portraitBtn = this.makeSegmentButton('9:16', 'portraitFrame', () => {
+      this.setFrameMode('portrait');
+    });
+    this.fitBtn = this.makeSegmentButton('Sığdır', 'fitFrame', () => {
+      this.setFrameMode('fit');
+    });
+    modeSegment.append(this.portraitBtn, this.fitBtn);
 
     this.fullscreenBtn = this.makeActionButton('Tam Ekran', 'fullscreen', () => {
       void this.toggleFullscreen();
     });
 
-    rightGroup.append(this.statusEl, this.fullscreenBtn);
-    toolbar.append(transportGroup, speedSegment, rightGroup);
+    rightGroup.append(modeSegment, this.fullscreenBtn);
+    toolbar.append(leftGroup, rightGroup);
 
     this.stageViewport = document.createElement('div');
     this.stageViewport.id = 'hub-stage';
     this.stageViewport.className = 'stage-viewport';
     this.stageViewport.tabIndex = -1;
 
-    const shortcutStrip = document.createElement('footer');
-    shortcutStrip.className = 'shortcut-strip';
-    shortcutStrip.setAttribute('aria-label', 'Klavye kısayolları');
-    shortcutStrip.innerHTML = `
-      <span class="shortcut-item"><kbd>/</kbd> Ara</span>
-      <span class="shortcut-item"><kbd>Space</kbd> Duraklat</span>
-      <span class="shortcut-item"><kbd>R</kbd> Sıfırla</span>
-      <span class="shortcut-item"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Hız</span>
-      <span class="shortcut-item"><kbd>V</kbd> 9:16 / Sığdır</span>
-      <span class="shortcut-item"><kbd>F</kbd> Tam Ekran</span>
-    `;
-
-    this.root.append(toolbar, this.stageViewport, shortcutStrip);
+    this.root.append(toolbar, this.stageViewport);
     this.renderStage();
     this.syncToolbarState();
   }
@@ -210,28 +180,6 @@ export class HubPlayer {
     const bezel = document.createElement('div');
     bezel.className = 'monitor-bezel';
 
-    for (const corner of ['tl', 'tr', 'bl', 'br']) {
-      const tick = document.createElement('span');
-      tick.className = `bezel-tick ${corner}`;
-      tick.setAttribute('aria-hidden', 'true');
-      bezel.append(tick);
-    }
-
-    const bezelHeader = document.createElement('div');
-    bezelHeader.className = 'bezel-header';
-
-    const bezelTitle = document.createElement('span');
-    bezelTitle.className = 'bezel-title';
-    bezelTitle.textContent = this.currentGame ? this.currentGame.title : 'STANDBY MONITOR';
-
-    const bezelMetrics = document.createElement('span');
-    bezelMetrics.className = 'bezel-metrics';
-    bezelMetrics.textContent = this.currentGame
-      ? `${this.currentGame.aspectRatio} • v${this.currentGame.version}`
-      : '9:16 • 1080×1920';
-
-    bezelHeader.append(bezelTitle, bezelMetrics);
-
     const screen = document.createElement('div');
     screen.className = 'bezel-screen';
 
@@ -243,24 +191,14 @@ export class HubPlayer {
       emblem.className = 'standby-emblem';
       emblem.append(createIcon('signal', { size: 24 }));
 
-      const badge = document.createElement('span');
-      badge.className = 'standby-badge';
-      badge.textContent = '0 Oyun Yüklü';
-
       const heading = document.createElement('h2');
-      heading.textContent = 'Sahne Sinyali Bekleniyor';
+      heading.textContent = 'Henüz Oyun Yok';
 
       const desc = document.createElement('p');
-      desc.textContent =
-        'Yeni bir oyun klasörü eklendiğinde Hub otomatik keşfeder ve bu izole monitörde başlatır.';
+      desc.textContent = 'Yeni bir oyun eklendiğinde burada oynayabilirsin.';
 
-      const codePath = document.createElement('div');
-      codePath.className = 'standby-code';
-      codePath.textContent = 'games/<slug>/game.manifest.json';
-
-      standby.append(emblem, badge, heading, desc, codePath);
+      standby.append(emblem, heading, desc);
       screen.append(standby);
-      this.setStatus('standby', 'Sinyal bekleniyor');
     } else {
       const iframe = document.createElement('iframe');
       iframe.className = 'game-frame';
@@ -270,10 +208,9 @@ export class HubPlayer {
 
       this.iframe = iframe;
       screen.append(iframe);
-      this.setStatus('loading', `${this.currentGame.title} yükleniyor…`);
     }
 
-    bezel.append(bezelHeader, screen);
+    bezel.append(screen);
     this.stageViewport.append(bezel);
     this.applyFrameMode();
   }
@@ -334,24 +271,11 @@ export class HubPlayer {
   private handleBridgeMessage(msg: GameToHubMessage): void {
     switch (msg.type) {
       case 'READY':
-        this.setStatus('live', `Bağlı: ${msg.gameId}`);
         this.send({ type: 'SET_SPEED', speed: this.speed });
         break;
       case 'STATS_UPDATE':
-        this.setStatus('live', 'Canlı simülasyon');
-        break;
       case 'MATCH_END':
-        this.setStatus('ended', 'Maç tamamlandı');
         break;
-    }
-  }
-
-  private setStatus(state: BridgeStatusState, label: string): void {
-    if (this.statusEl) {
-      this.statusEl.dataset.state = state;
-    }
-    if (this.statusTextEl) {
-      this.statusTextEl.textContent = label;
     }
   }
 

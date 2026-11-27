@@ -1,7 +1,7 @@
 {
   "id": "weapon-ball",
   "title": "Weapon Ball Battles",
-  "description": "120 Hz deterministik silahlı top arenası — 8 silah, parry, pickup ve opsiyonel avatar desteği.",
+  "description": "Silahlı top arenası — 8 silah, takım savaşı ve özel modlar.",
   "engine": "custom-ts-canvas",
   "entry": "/games/weapon-ball/index.html",
   "aspectRatio": "9:16",

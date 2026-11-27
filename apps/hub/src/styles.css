@@ -285,38 +285,14 @@ a:focus-visible {
   white-space: nowrap;
 }
 
-.game-card-ratio {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
-  color: var(--accent-telemetry);
-}
-
 .game-card p {
-  margin: var(--space-1) 0 var(--space-2);
+  margin: var(--space-1) 0 0;
   font-size: 0.8rem;
   color: var(--text-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.game-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.game-card-tag {
-  padding: 2px 7px;
-  border-radius: var(--radius-xs);
-  background-color: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--text-muted);
 }
 
 .rail-catalog-hint {
@@ -337,18 +313,6 @@ a:focus-visible {
   color: var(--accent-telemetry);
 }
 
-.rail-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-subtle);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.73rem;
-  color: var(--text-muted);
-}
-
 /* --- Main Stage & Transport Toolbar --- */
 
 .hub-main {
@@ -361,7 +325,7 @@ a:focus-visible {
 
 .hub-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -369,13 +333,15 @@ a:focus-visible {
   padding: var(--space-2) var(--space-4);
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
 }
 
 .toolbar-group {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .segmented-control {
@@ -472,42 +438,7 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-.bridge-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--control-height);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-canvas);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.76rem;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.bridge-status[data-state='live'] .status-dot {
-  background-color: var(--status-live);
-}
-
-.bridge-status[data-state='loading'] .status-dot {
-  background-color: var(--accent-telemetry);
-}
-
-.bridge-status[data-state='ended'] .status-dot {
-  background-color: var(--accent-primary);
-}
-
-/* --- Stage Viewport & Broadcast Monitor Bezel --- */
+/* --- Stage Viewport & Arcade Frame --- */
 
 .stage-viewport {
   flex: 1;
@@ -518,8 +449,6 @@ a:focus-visible {
   padding: var(--space-5);
   overflow: hidden;
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--stage-dot) 1px, transparent 1px);
-  background-size: 20px 20px;
 }
 
 .monitor-bezel {
@@ -547,71 +476,6 @@ a:focus-visible {
   height: 100%;
 }
 
-/* Corner registration ticks on monitor bezel */
-.bezel-tick {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-  z-index: 3;
-  border-color: var(--accent-primary);
-  opacity: 0.65;
-}
-
-.bezel-tick.tl {
-  top: 8px;
-  left: 8px;
-  border-top: 2px solid var(--accent-primary);
-  border-left: 2px solid var(--accent-primary);
-}
-
-.bezel-tick.tr {
-  top: 8px;
-  right: 8px;
-  border-top: 2px solid var(--accent-primary);
-  border-right: 2px solid var(--accent-primary);
-}
-
-.bezel-tick.bl {
-  bottom: 8px;
-  left: 8px;
-  border-bottom: 2px solid var(--accent-primary);
-  border-left: 2px solid var(--accent-primary);
-}
-
-.bezel-tick.br {
-  bottom: 8px;
-  right: 8px;
-  border-bottom: 2px solid var(--accent-primary);
-  border-right: 2px solid var(--accent-primary);
-}
-
-.bezel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-}
-
-.bezel-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-primary);
-}
-
-.bezel-metrics {
-  flex-shrink: 0;
-  color: var(--accent-telemetry);
-}
-
 .bezel-screen {
   position: relative;
   flex: 1;
@@ -626,7 +490,7 @@ a:focus-visible {
   display: block;
 }
 
-/* --- Standby Signal Card (0-game empty state inside bezel) --- */
+/* --- Standby Card (0-game empty state inside stage) --- */
 
 .standby-card {
   height: 100%;
@@ -650,17 +514,6 @@ a:focus-visible {
   color: var(--accent-primary);
 }
 
-.standby-badge {
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  color: var(--accent-telemetry);
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 500;
-}
-
 .standby-card h2 {
   margin: 0;
   font-family: var(--font-display);
@@ -676,54 +529,6 @@ a:focus-visible {
   font-size: 0.86rem;
   color: var(--text-secondary);
   line-height: 1.5;
-}
-
-.standby-code {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--text-primary);
-  word-break: break-word;
-}
-
-/* --- Shortcut Strip (Desktop) --- */
-
-.shortcut-strip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.shortcut-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.shortcut-item kbd {
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--text-secondary);
-}
-
-code {
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-  color: var(--accent-telemetry);
 }
 
 /* --- Responsive (Mobile & Narrow Viewports down to 375px) --- */
@@ -758,18 +563,20 @@ code {
     min-height: 540px;
   }
 
-  .rail-footer,
-  .shortcut-strip,
   .search-kbd {
     display: none;
   }
 
   .hub-toolbar {
+    flex-wrap: wrap;
     padding: var(--space-2) var(--space-3);
   }
 
-  .toolbar-btn,
-  .bridge-status {
+  .toolbar-group {
+    flex-wrap: wrap;
+  }
+
+  .toolbar-btn {
     height: var(--control-height-touch);
   }
 
