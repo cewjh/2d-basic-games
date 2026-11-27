@@ -176,7 +176,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Create `games/block-breaker/game.manifest.json`, `games/block-breaker/AGENTS.md` (<80 lines), `games/block-breaker/index.html` (Minimal Arcade tokens/styles), `games/block-breaker/src/sim/types.ts`, and all 4 scenario JSON files (`1v1-classic`, `fusion-clash`, `quad-race-4`, `shared-pit-chaos`).
   - Proof: `npm run validate:manifests && npm run typecheck`
 
-- [ ] **Commit 3:** `feat(block-breaker): implement 120hz substepped physics, 8 abilities, fusion, and race engine`
+- [x] **Commit 3:** `feat(block-breaker): implement 120hz substepped physics, 8 abilities, fusion, and race engine`
   - Work: Implement `src/sim/abilities.ts`, `src/sim/course.ts`, `src/sim/physics.ts`, `src/sim/scenario.ts`, `src/sim/engine.ts`, `src/sim/index.ts` (120 Hz fixed-step, adaptive sub-stepping, Circle-AABB least-penetration, `ramp` segment deflection, `shared-pit` ball-to-ball collision, all 8 abilities + 2-ability Fusion, Duplicator swarm overflow cap, Fibonacci damage cap, finish detection + `maxDurationSec` tie-breaker).
   - Proof: `npm run typecheck`
 
