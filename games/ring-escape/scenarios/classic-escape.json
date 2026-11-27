@@ -1,0 +1,36 @@
+{
+  "id": "classic-escape",
+  "name": "Klasik Kaçış",
+  "description": "10 daralan halka arasında klasik melodili kaçış mücadelesi.",
+  "seed": 20260601,
+  "mode": "escape",
+  "bounceRule": "classic",
+  "melodyId": "ode-to-joy",
+  "timbre": "marimba",
+  "themeId": "neon-prism",
+  "racers": [
+    {
+      "id": "r1",
+      "label": "Kıvılcım",
+      "color": "#22D3EE",
+      "radius": 18,
+      "hpDisplay": "center"
+    }
+  ],
+  "rules": {
+    "ringCount": 10,
+    "ringThickness": 12,
+    "gapAngleDeg": 44,
+    "rotationSpeedDeg": 58,
+    "rotationPattern": "alternating",
+    "shrinkRings": true,
+    "shrinkRatePxPerSec": 10,
+    "oppositeGap": false,
+    "gravity": 540,
+    "restitution": 1.0,
+    "ballCollisions": true,
+    "maxBalls": 24,
+    "maxBallSpeed": 1850,
+    "maxDurationSec": 55
+  }
+}

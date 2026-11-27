@@ -1,0 +1,36 @@
+{
+  "id": "split-chaos",
+  "name": "Çoğalan Kaos",
+  "description": "Kırılan her halka yeni bir klon doğurur; hızlanan 12 halka labirenti.",
+  "seed": 20260602,
+  "mode": "escape",
+  "bounceRule": "split",
+  "melodyId": "pentatonic",
+  "timbre": "bell",
+  "themeId": "arctic-ice",
+  "racers": [
+    {
+      "id": "r1",
+      "label": "Buz",
+      "color": "#38BDF8",
+      "radius": 16,
+      "hpDisplay": "center"
+    }
+  ],
+  "rules": {
+    "ringCount": 12,
+    "ringThickness": 12,
+    "gapAngleDeg": 42,
+    "rotationSpeedDeg": 52,
+    "rotationPattern": "accelerating",
+    "shrinkRings": false,
+    "shrinkRatePxPerSec": 12,
+    "oppositeGap": false,
+    "gravity": 480,
+    "restitution": 1.01,
+    "ballCollisions": true,
+    "maxBalls": 24,
+    "maxBallSpeed": 1850,
+    "maxDurationSec": 60
+  }
+}

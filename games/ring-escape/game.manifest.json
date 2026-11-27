@@ -1,0 +1,11 @@
+{
+  "id": "ring-escape",
+  "title": "Rotating Ring Escape",
+  "description": "Dönen boşluklu halkalardan kaçış, nota tırmanışı ve eleme arenası — 3 mod, 4 çarpışma kuralı.",
+  "engine": "custom-ts-canvas",
+  "entry": "/games/ring-escape/index.html",
+  "aspectRatio": "9:16",
+  "tags": ["physics", "ring-escape", "melody", "9:16"],
+  "version": "0.1.0",
+  "supportsCustomization": true
+}

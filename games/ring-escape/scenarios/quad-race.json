@@ -1,0 +1,57 @@
+{
+  "id": "quad-race",
+  "name": "4'lü Kaçış Yarışı",
+  "description": "Dört yarışmacı her sekmede büyüyerek 8 halkadan ilk çıkmak için yarışır.",
+  "seed": 20260603,
+  "mode": "race",
+  "bounceRule": "grow",
+  "melodyId": "canon-d",
+  "timbre": "marimba",
+  "themeId": "solar-gold",
+  "racers": [
+    {
+      "id": "r1",
+      "label": "Altın",
+      "color": "#FACC15",
+      "radius": 16,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r2",
+      "label": "Alev",
+      "color": "#FF4D2E",
+      "radius": 16,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r3",
+      "label": "Turkuaz",
+      "color": "#22D3EE",
+      "radius": 16,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r4",
+      "label": "Mor",
+      "color": "#A855F7",
+      "radius": 16,
+      "hpDisplay": "center"
+    }
+  ],
+  "rules": {
+    "ringCount": 8,
+    "ringThickness": 12,
+    "gapAngleDeg": 48,
+    "rotationSpeedDeg": 64,
+    "rotationPattern": "alternating",
+    "shrinkRings": false,
+    "shrinkRatePxPerSec": 12,
+    "oppositeGap": false,
+    "gravity": 500,
+    "restitution": 1.0,
+    "ballCollisions": true,
+    "maxBalls": 24,
+    "maxBallSpeed": 1850,
+    "maxDurationSec": 60
+  }
+}

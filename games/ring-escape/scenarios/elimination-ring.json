@@ -1,0 +1,71 @@
+{
+  "id": "elimination-ring",
+  "name": "Eleme Çemberi",
+  "description": "Boşluktan düşen elenir; hızlanan 6 top arasında son kalan kazanır.",
+  "seed": 20260604,
+  "mode": "elimination",
+  "bounceRule": "turbo",
+  "melodyId": "fur-elise",
+  "timbre": "synth",
+  "themeId": "amber-forge",
+  "racers": [
+    {
+      "id": "r1",
+      "label": "Ateş",
+      "color": "#FF4D2E",
+      "radius": 17,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r2",
+      "label": "Turkuaz",
+      "color": "#22D3EE",
+      "radius": 17,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r3",
+      "label": "Altın",
+      "color": "#FACC15",
+      "radius": 17,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r4",
+      "label": "Zümrüt",
+      "color": "#10B981",
+      "radius": 17,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r5",
+      "label": "Mor",
+      "color": "#A855F7",
+      "radius": 17,
+      "hpDisplay": "center"
+    },
+    {
+      "id": "r6",
+      "label": "Mercan",
+      "color": "#F43F5E",
+      "radius": 17,
+      "hpDisplay": "center"
+    }
+  ],
+  "rules": {
+    "ringCount": 2,
+    "ringThickness": 14,
+    "gapAngleDeg": 30,
+    "rotationSpeedDeg": 78,
+    "rotationPattern": "alternating",
+    "shrinkRings": true,
+    "shrinkRatePxPerSec": 6,
+    "oppositeGap": false,
+    "gravity": 560,
+    "restitution": 1.0,
+    "ballCollisions": true,
+    "maxBalls": 24,
+    "maxBallSpeed": 1850,
+    "maxDurationSec": 65
+  }
+}
