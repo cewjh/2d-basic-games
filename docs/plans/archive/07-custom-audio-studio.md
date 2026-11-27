@@ -186,7 +186,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Wire `IndexedDbTrackStore`, `decodeAudioFile`, `detectOnsets`, `buildWaveformPeaks`, live config/trim updates, `Önizle`, and scenario switching/reset cursor sync in `games/ring-escape/src/main.ts`; update `games/ring-escape/AGENTS.md` (<80 lines) documenting the custom audio flow.
   - Proof: `npm run verify`
 
-- [ ] **Commit 6:** `docs(audio): complete browser visual QA, archive plan 07, and refresh handoff`
+- [x] **Commit 6:** `docs(audio): complete browser visual QA, archive plan 07, and refresh handoff`
   - Work: Start `npm run dev` and run Browser Visual QA via browser subagent at Desktop (`1440×900` inside `apps/hub`) and Mobile (`390×844` standalone) with `0` console errors: generate a temporary synthetic PCM WAV Blob in browser/test context (never committed to git!), upload it through the `MP3 / Ses Ekle` input, verify waveform + onset ticks render crisply, test trim sliders, switch between `Vuruş Dilimi` and `Akış Kapısı`, test `Önizle`, reload page to confirm IndexedDB persistence, verify switching back to `Yerleşik Melodi` works, and check mobile drawer scrolling with zero horizontal overflow. Move `docs/plans/active/07-custom-audio-studio.md` → `docs/plans/archive/07-custom-audio-studio.md` and refresh `docs/NOW.md` (<60 lines).
   - Proof: `npm run verify` exit code `0` + Browser Visual QA verified with `0` console errors.
 
