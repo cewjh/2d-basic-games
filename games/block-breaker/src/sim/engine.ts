@@ -209,7 +209,7 @@ export class BlockBreakerEngine {
       damageMultiplier: 1,
       bounces: 0,
       blockHits: 0,
-      fibPrev: 1,
+      fibPrev: 0,
       fibCurr: 1,
       duplicateTimer: dupInterval,
       bombTimer: bombInterval,
@@ -717,9 +717,9 @@ export class BlockBreakerEngine {
           }
           ball.blockHits += 1;
           this.applyBounceAbilities(ball, lane);
-          this.advanceFibonacciIfActive(ball);
 
           const dmg = this.computeEffectiveDamage(ball);
+          this.advanceFibonacciIfActive(ball);
           const broke = this.damageBlock(
             lane,
             hit.block,

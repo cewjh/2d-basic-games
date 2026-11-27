@@ -180,7 +180,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Implement `src/sim/abilities.ts`, `src/sim/course.ts`, `src/sim/physics.ts`, `src/sim/scenario.ts`, `src/sim/engine.ts`, `src/sim/index.ts` (120 Hz fixed-step, adaptive sub-stepping, Circle-AABB least-penetration, `ramp` segment deflection, `shared-pit` ball-to-ball collision, all 8 abilities + 2-ability Fusion, Duplicator swarm overflow cap, Fibonacci damage cap, finish detection + `maxDurationSec` tie-breaker).
   - Proof: `npm run typecheck`
 
-- [ ] **Commit 4:** `test(block-breaker): add determinism, mechanics, anti-tunneling, and boundary tests`
+- [x] **Commit 4:** `test(block-breaker): add determinism, mechanics, anti-tunneling, and boundary tests`
   - Work: Create `tests/determinism.test.ts`, `tests/mechanics.test.ts` (all 8 abilities, Fusion dual-scaling, Duplicator cap + `swarm_overflow`, `3500 px/s` anti-tunneling corner & thin-brick test, all 3 layouts + 4 presets finish with no hang), `tests/scenario-storage.test.ts` (normalization, `lanes-stacked` fallback, `storage.ts` round-trip wired in Commit 6 or tested alongside `scenario.ts`), and `tests/boundary.test.ts` (zero DOM/Canvas/Audio/`Math.random`/`Date.now`/`performance.now`, zero cross-game imports).
   - Proof: `npm test -- games/block-breaker`
 
