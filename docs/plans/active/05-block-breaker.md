@@ -184,7 +184,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Create `tests/determinism.test.ts`, `tests/mechanics.test.ts` (all 8 abilities, Fusion dual-scaling, Duplicator cap + `swarm_overflow`, `3500 px/s` anti-tunneling corner & thin-brick test, all 3 layouts + 4 presets finish with no hang), `tests/scenario-storage.test.ts` (normalization, `lanes-stacked` fallback, `storage.ts` round-trip wired in Commit 6 or tested alongside `scenario.ts`), and `tests/boundary.test.ts` (zero DOM/Canvas/Audio/`Math.random`/`Date.now`/`performance.now`, zero cross-game imports).
   - Proof: `npm test -- games/block-breaker`
 
-- [ ] **Commit 5:** `feat(block-breaker): implement 9:16 canvas renderer, camera, juice, and avatar support`
+- [x] **Commit 5:** `feat(block-breaker): implement 9:16 canvas renderer, camera, juice, and avatar support`
   - Work: Implement `src/render/assets.ts` (optional circular avatar cache + procedural emblem helper), `src/render/particles.ts` (`FxSystem` with brick shards, explosion rings, laser traces, floating compact numbers, micro shake, reduced-motion guard), `src/render/renderer.ts` (top progress HUD, `lanes-vertical` / `lanes-stacked` / `shared-pit` viewports with clipping + smooth camera, cracked/armored/bumper/ramp bricks, split-circle Fusion balls, rotating laser beam, bombs, checkered finish line, victory banner).
   - Proof: `npm run typecheck && npm run build`
 
