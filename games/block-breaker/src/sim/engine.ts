@@ -6,7 +6,7 @@ import {
   type SeededRng,
   type TimedEvent
 } from '@games/core';
-import { ABILITY_SPECS, hasAbility, isFusion } from './abilities';
+import { ABILITY_SPECS, computeBallEffectiveDamage, hasAbility, isFusion } from './abilities';
 import {
   computeLaneLayouts,
   generateLaneBlocks,
@@ -263,15 +263,7 @@ export class BlockBreakerEngine {
   }
 
   private computeEffectiveDamage(ball: BallEntity): number {
-    const hasFib = hasAbility(ball, 'fibonacci');
-    const raw = hasFib
-      ? ball.fibCurr + Math.max(0, ball.baseDamage - 1)
-      : ball.baseDamage;
-    const scaled = Math.round(raw * ball.damageMultiplier);
-    if (!Number.isFinite(scaled)) {
-      return MAX_BALL_DAMAGE;
-    }
-    return clamp(scaled, 1, MAX_BALL_DAMAGE);
+    return computeBallEffectiveDamage(ball);
   }
 
   private applyBounceAbilities(ball: BallEntity, lane: LaneState): void {
@@ -435,7 +427,8 @@ export class BlockBreakerEngine {
     ball: BallEntity,
     lane: LaneState,
     dt: number,
-    newlyCloned: BallEntity[]
+    newlyCloned: BallEntity[],
+    overflowAppliedRacers: Set<string>
   ): void {
     const fused = isFusion(ball);
 
@@ -483,8 +476,9 @@ export class BlockBreakerEngine {
             y: clone.y,
             totalBalls: currentTotalInLane + 1
           });
-        } else {
-          // Swarm overflow converts into x1.5 damageMultiplier boost on all active balls of this racer
+        } else if (!overflowAppliedRacers.has(ball.racerId)) {
+          overflowAppliedRacers.add(ball.racerId);
+          // Swarm overflow converts into x1.5 damageMultiplier boost once per wave across all active balls of this racer
           for (const existing of lane.balls) {
             if (existing.racerId === ball.racerId) {
               existing.damageMultiplier = Math.min(
@@ -671,6 +665,8 @@ export class BlockBreakerEngine {
     this.state.elapsedSec = this.clock.elapsedSec;
 
     let winnerByFinish: string | null = null;
+    let winnerFinishOverflow = -Infinity;
+    const overflowAppliedRacers = new Set<string>();
 
     for (const lane of this.state.lanes) {
       // Decay beam visual states
@@ -682,7 +678,7 @@ export class BlockBreakerEngine {
       const newlyCloned: BallEntity[] = [];
 
       for (const ball of lane.balls) {
-        this.stepBallAbilities(ball, lane, dt, newlyCloned);
+        this.stepBallAbilities(ball, lane, dt, newlyCloned, overflowAppliedRacers);
 
         const stillStuck = this.stepStickyBall(ball, lane, dt);
         if (stillStuck) {
@@ -771,8 +767,17 @@ export class BlockBreakerEngine {
           racerStats.maxY = reachY;
           racerStats.progress = clamp(reachY / Math.max(1, lane.finishY), 0, 1);
         }
-        if (!winnerByFinish && reachY >= lane.finishY) {
-          winnerByFinish = ball.racerId;
+        if (reachY >= lane.finishY) {
+          const overflow = reachY - lane.finishY;
+          const isDeeper = overflow > winnerFinishOverflow + 1e-6;
+          const isTiedEarlierRacer =
+            Math.abs(overflow - winnerFinishOverflow) <= 1e-6 &&
+            winnerByFinish !== null &&
+            (this.racerOrder.get(ball.racerId) ?? 0) < (this.racerOrder.get(winnerByFinish) ?? 0);
+          if (winnerByFinish === null || isDeeper || isTiedEarlierRacer) {
+            winnerByFinish = ball.racerId;
+            winnerFinishOverflow = overflow;
+          }
         }
       }
 

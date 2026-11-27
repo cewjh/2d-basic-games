@@ -1,4 +1,4 @@
-import type { BallAbilityId, RacerConfig } from './types';
+import { MAX_BALL_DAMAGE, type BallAbilityId, type BallEntity, type RacerConfig } from './types';
 
 export interface AbilitySpec {
   id: BallAbilityId;
@@ -173,6 +173,20 @@ export function resolveFusionName(
   const pSpec = ABILITY_SPECS[primary];
   const sSpec = ABILITY_SPECS[secondary];
   return `${pSpec.prefix}${sSpec.suffix}`;
+}
+
+export function computeBallEffectiveDamage(
+  ball: Pick<BallEntity, 'primaryAbility' | 'secondaryAbility' | 'baseDamage' | 'damageMultiplier' | 'fibCurr'>
+): number {
+  const hasFib = hasAbility(ball, 'fibonacci');
+  const raw = hasFib
+    ? ball.fibCurr + Math.max(0, ball.baseDamage - 1)
+    : ball.baseDamage;
+  const scaled = Math.round(raw * ball.damageMultiplier);
+  if (!Number.isFinite(scaled)) {
+    return MAX_BALL_DAMAGE;
+  }
+  return Math.max(1, Math.min(MAX_BALL_DAMAGE, scaled));
 }
 
 export function formatCompactNumber(value: number): string {

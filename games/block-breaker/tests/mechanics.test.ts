@@ -359,4 +359,58 @@ describe('block-breaker abilities, fusion, anti-tunneling, and layouts', () => {
       }
     }
   });
+
+  it('caps duplicator swarm overflow to a single 1.5x boost per wave instead of 1.5^N', () => {
+    const scenario = makeTestScenario('duplicator', 'slammy');
+    scenario.course.maxBallsPerLane = 8;
+    scenario.course.layers = [
+      { rows: 6, hp: 50_000, kind: 'armored', color: '#94A3B8', pattern: 'solid' }
+    ];
+    const engine = new BlockBreakerEngine(scenario);
+
+    let firstOverflowTickEvents = 0;
+    const maxTicks = 120 * 35;
+    for (let t = 0; t < maxTicks; t += 1) {
+      engine.stepFixedTick();
+      const tickOverflows = engine
+        .drainEvents()
+        .filter((e) => e.payload.type === 'swarm_overflow');
+      if (tickOverflows.length > 0) {
+        firstOverflowTickEvents = tickOverflows.length;
+        break;
+      }
+    }
+
+    const lane = engine.getState().lanes[0]!;
+    expect(firstOverflowTickEvents).toBe(1);
+    expect(lane.balls.length).toBe(8);
+    expect(lane.balls[0]!.damageMultiplier).toBeCloseTo(1.5, 5);
+  });
+
+  it('awards simultaneous same-tick photo-finish to the ball deepest past finishY regardless of lane order', () => {
+    const scenario = makeTestScenario('speedy', 'speedy');
+    scenario.layoutMode = 'lanes-vertical';
+    scenario.course.layers = [
+      { rows: 1, hp: 100, kind: 'normal', color: '#38BDF8', pattern: 'solid' }
+    ];
+    const engine = new BlockBreakerEngine(scenario);
+    const state = engine.getState();
+    const lane0 = state.lanes[0]!;
+    const lane1 = state.lanes[1]!;
+    const ball0 = lane0.balls[0]!;
+    const ball1 = lane1.balls[0]!;
+
+    ball0.y = lane0.finishY - ball0.radius - 2;
+    ball0.vx = 0;
+    ball0.vy = 400;
+
+    ball1.y = lane1.finishY - ball1.radius - 0.5;
+    ball1.vx = 0;
+    ball1.vy = 1200;
+
+    engine.stepFixedTick();
+
+    expect(state.phase).toBe('finished');
+    expect(state.winnerId).toBe('racer-b');
+  });
 });

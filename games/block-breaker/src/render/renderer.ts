@@ -1,7 +1,7 @@
 import {
+  computeBallEffectiveDamage,
   formatCompactNumber,
   hasAbility,
-  MAX_BALL_DAMAGE,
   STAGE_HEIGHT,
   STAGE_WIDTH,
   type BallEntity,
@@ -427,17 +427,7 @@ export class BlockBreakerRenderer {
     _stats: RacerStats | undefined
   ): void {
     const { x, y, radius, color, secondaryColor, avatarUrl, hpDisplay } = ball;
-    const dmg = Math.min(
-      MAX_BALL_DAMAGE,
-      Math.max(
-        1,
-        Math.round(
-          (hasAbility(ball, 'fibonacci')
-            ? ball.fibCurr + Math.max(0, ball.baseDamage - 1)
-            : ball.baseDamage) * ball.damageMultiplier
-        )
-      )
-    );
+    const dmg = computeBallEffectiveDamage(ball);
 
     ctx.save();
 
@@ -482,14 +472,19 @@ export class BlockBreakerRenderer {
       ctx.fill();
     }
 
-    // Optional circular-clipped avatar
+    // Optional circular-clipped avatar (preserve aspect ratio via cover crop)
     const img = this.avatars.get(avatarUrl);
     if (img) {
+      const innerR = Math.max(4, radius - 2);
       ctx.save();
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(4, radius - 2), 0, Math.PI * 2);
+      ctx.arc(x, y, innerR, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(img, x - radius + 2, y - radius + 2, (radius - 2) * 2, (radius - 2) * 2);
+      const imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const boxSize = innerR * 2;
+      const drawW = imgAspect > 1 ? boxSize * imgAspect : boxSize;
+      const drawH = imgAspect > 1 ? boxSize : boxSize / Math.max(0.1, imgAspect);
+      ctx.drawImage(img, x - drawW * 0.5, y - drawH * 0.5, drawW, drawH);
       ctx.restore();
     }
 
