@@ -10,8 +10,29 @@ import {
   normalizeScenario,
   type ScenarioConfig
 } from '../src/sim';
+import {
+  CUSTOM_SCENARIOS_STORAGE_KEY,
+  deleteCustomScenario,
+  exportScenarioJson,
+  loadCustomScenarios,
+  parseScenarioJson,
+  saveCustomScenario,
+  stripEphemeralAvatars,
+  type StorageReadWriter
+} from '../src/ui/storage';
 
-describe('block-breaker scenario normalization', () => {
+function createMemoryStorage(): StorageReadWriter & { dump: () => Record<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      map.set(key, val);
+    },
+    dump: () => Object.fromEntries(map.entries())
+  };
+}
+
+describe('block-breaker scenario normalization & storage', () => {
   it('deep-clones scenarios without aliasing nested arrays', () => {
     const original = cloneScenario(fusionClash as ScenarioConfig);
     const copy = cloneScenario(original);
@@ -71,5 +92,45 @@ describe('block-breaker scenario normalization', () => {
     const oneRacer = cloneScenario(classic1v1 as ScenarioConfig);
     oneRacer.racers = [oneRacer.racers[0]!];
     expect(normalizeScenario(oneRacer).ok).toBe(false);
+  });
+
+  it('strips ephemeral blob URLs and round-trips custom scenarios in storage', () => {
+    const mem = createMemoryStorage();
+    const custom = cloneScenario(classic1v1 as ScenarioConfig);
+    custom.id = 'custom-bb-test';
+    custom.title = 'Özel Test';
+    custom.mode = 'custom';
+    custom.racers[0]!.avatarUrl = 'blob:http://localhost:5173/1234';
+
+    const stripped = stripEphemeralAvatars(custom);
+    expect(stripped.racers[0]!.avatarUrl).toBeUndefined();
+
+    const saved = saveCustomScenario(custom, mem);
+    expect(saved.length).toBe(1);
+    expect(mem.dump()[CUSTOM_SCENARIOS_STORAGE_KEY]).toBeTruthy();
+
+    const loaded = loadCustomScenarios(mem);
+    expect(loaded.length).toBe(1);
+    expect(loaded[0]!.id).toBe('custom-bb-test');
+    expect(loaded[0]!.racers[0]!.avatarUrl).toBeUndefined();
+
+    const afterDelete = deleteCustomScenario('custom-bb-test', mem);
+    expect(afterDelete.length).toBe(0);
+  });
+
+  it('exports and imports scenario JSON cleanly while rejecting corrupt JSON', () => {
+    const scenario = cloneScenario(fusionClash as ScenarioConfig);
+    scenario.racers[0]!.avatarUrl = 'blob:http://localhost:5173/temp-avatar';
+    const json = exportScenarioJson(scenario);
+    expect(json).not.toContain('blob:');
+
+    const parsed = parseScenarioJson(json);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.scenario.title).toBe(scenario.title);
+      expect(parsed.scenario.layoutMode).toBe('lanes-stacked');
+    }
+
+    expect(parseScenarioJson('{not-valid-json').ok).toBe(false);
   });
 });

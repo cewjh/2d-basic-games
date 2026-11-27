@@ -188,7 +188,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Implement `src/render/assets.ts` (optional circular avatar cache + procedural emblem helper), `src/render/particles.ts` (`FxSystem` with brick shards, explosion rings, laser traces, floating compact numbers, micro shake, reduced-motion guard), `src/render/renderer.ts` (top progress HUD, `lanes-vertical` / `lanes-stacked` / `shared-pit` viewports with clipping + smooth camera, cracked/armored/bumper/ramp bricks, split-circle Fusion balls, rotating laser beam, bombs, checkered finish line, victory banner).
   - Proof: `npm run typecheck && npm run build`
 
-- [ ] **Commit 6:** `feat(block-breaker): wire procedural sound map, 2-tab minimal UI, storage, and hub bridge`
+- [x] **Commit 6:** `feat(block-breaker): wire procedural sound map, 2-tab minimal UI, storage, and hub bridge`
   - Work: Implement `src/audio/soundMap.ts` (depth/combo pitch escalation + per-event throttle), `src/ui/storage.ts` (`bb_custom_scenarios_v1`, `blob:` stripping, JSON import/export) + expand `tests/scenario-storage.test.ts`, `src/ui/controls.ts` (bottom safe-dock + 2-tab Minimal Arcade Studio: `Yarışçılar & Füzyon` + `Parkur & Kurallar` with `Detay` and closed `Gelişmiş Ayarlar`), and `src/main.ts` (`GameBridge` + `window.__BLOCK_BREAKER_DRIVER__` + live visual updates).
   - Proof: `npm run verify`
 
