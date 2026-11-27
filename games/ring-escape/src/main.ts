@@ -1,4 +1,14 @@
 import {
+  buildWaveformPeaks,
+  createIndexedDbTrackStore,
+  decodeAudioArrayBuffer,
+  decodeAudioFile,
+  detectOnsets,
+  type CustomAudioTrackConfig,
+  type StoredAudioTrack,
+  type StoredAudioTrackMeta
+} from '@games/audio';
+import {
   onBridgeMessage,
   resolveHpDisplayMode,
   sendToParent,
@@ -77,7 +87,98 @@ function bootstrap(): void {
   const renderer = new RingEscapeRenderer();
   const fx = new FxSystem();
   const soundMap = new RingEscapeSoundMap();
+  const trackStore = createIndexedDbTrackStore();
+  let audioTracks: StoredAudioTrackMeta[] = [];
+  const decodedCache = new Map<
+    string,
+    { buffer: AudioBuffer; mono: Float32Array; sampleRate: number; durationSec: number }
+  >();
+  let activeTrackRequestId = 0;
+  let pendingPersistTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingPersistArgs: {
+    trackId: string;
+    config: CustomAudioTrackConfig;
+    onsetsSec: number[];
+  } | null = null;
+
   soundMap.configure(currentScenario.melodyId, currentScenario.timbre);
+
+  const flushPendingTrackConfig = (): void => {
+    if (pendingPersistTimer !== null) {
+      clearTimeout(pendingPersistTimer);
+      pendingPersistTimer = null;
+    }
+    if (pendingPersistArgs) {
+      const args = pendingPersistArgs;
+      pendingPersistArgs = null;
+      void trackStore.updateTrackConfig(args.trackId, args.config, args.onsetsSec);
+    }
+  };
+  window.addEventListener('pagehide', flushPendingTrackConfig);
+
+  const ensureDecodedTrack = async (
+    track: StoredAudioTrack
+  ): Promise<{
+    buffer: AudioBuffer;
+    mono: Float32Array;
+    sampleRate: number;
+    durationSec: number;
+  } | null> => {
+    const cached = decodedCache.get(track.id);
+    if (cached) {
+      return cached;
+    }
+    const decoded = await decodeAudioArrayBuffer(track.rawBytes, soundMap.getAudioContext());
+    if (!decoded.ok) {
+      return null;
+    }
+    const entry = {
+      buffer: decoded.buffer,
+      mono: decoded.mono,
+      sampleRate: decoded.sampleRate,
+      durationSec: decoded.durationSec
+    };
+    decodedCache.set(track.id, entry);
+    return entry;
+  };
+
+  const activateCustomTrack = async (trackId: string | undefined): Promise<void> => {
+    const reqId = ++activeTrackRequestId;
+    if (!trackId) {
+      soundMap.clearCustomTrack();
+      return;
+    }
+
+    const cached = decodedCache.get(trackId);
+    const meta = audioTracks.find((t) => t.id === trackId);
+    if (cached && meta) {
+      soundMap.setCustomTrack(cached.buffer, meta.onsetsSec, meta.config);
+      return;
+    }
+
+    const stored = await trackStore.getTrack(trackId);
+    if (reqId !== activeTrackRequestId) {
+      return;
+    }
+    if (!stored) {
+      soundMap.clearCustomTrack();
+      return;
+    }
+
+    const decoded = await ensureDecodedTrack(stored);
+    if (reqId !== activeTrackRequestId) {
+      return;
+    }
+    if (!decoded) {
+      soundMap.clearCustomTrack();
+      controls.setAudioNotice({
+        kind: 'error',
+        text: 'Ses parçası çözümlenemedi; yerleşik melodi kullanılıyor.'
+      });
+      return;
+    }
+    soundMap.setCustomTrack(decoded.buffer, stored.onsetsSec, stored.config);
+  };
 
   const prefersReduced =
     typeof window.matchMedia === 'function' &&
@@ -107,6 +208,7 @@ function bootstrap(): void {
     matchEndSent = false;
     controls.setScenario(currentScenario);
     controls.setPaused(false);
+    void activateCustomTrack(currentScenario.customAudioId);
   };
 
   const applyLiveVisuals = (racers: RacerConfig[], themeId: ThemeId): void => {
@@ -195,9 +297,141 @@ function bootstrap(): void {
         if (currentScenario.id === scenarioId) {
           applyAndReset(PRESET_SCENARIOS[0]!);
         }
+      },
+      onSelectCustomAudio: (trackId) => {
+        currentScenario.customAudioId = trackId;
+        controls.setAudioNotice(null);
+        void activateCustomTrack(trackId);
+      },
+      onUploadCustomAudio: (file) => {
+        void (async () => {
+          soundMap.unlock();
+          controls.setAudioNotice(null);
+          controls.setAudioBusy(true, 'Ses çözümleniyor ve vuruşlar taranıyor...');
+          try {
+            const decoded = await decodeAudioFile(file, soundMap.getAudioContext());
+            if (!decoded.ok) {
+              controls.setAudioNotice({ kind: 'error', text: decoded.error });
+              return;
+            }
+
+            const peaks = buildWaveformPeaks(decoded.mono, 120);
+            const config: CustomAudioTrackConfig = {
+              mode: 'onset',
+              sensitivity: 0.6,
+              flowStepMs: 240,
+              trimStartSec: 0,
+              trimEndSec: Number(decoded.durationSec.toFixed(1))
+            };
+            const onsetsSec = detectOnsets(decoded.mono, decoded.sampleRate, {
+              sensitivity: config.sensitivity,
+              trimStartSec: config.trimStartSec,
+              trimEndSec: config.trimEndSec
+            });
+
+            const id = `trk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            const track: StoredAudioTrack = {
+              id,
+              name: file.name.slice(0, 60) || 'Özel Ses',
+              mimeType: file.type || 'audio/mpeg',
+              byteLength: decoded.rawBytes.byteLength,
+              durationSec: decoded.durationSec,
+              sampleRate: decoded.sampleRate,
+              peaks,
+              onsetsSec,
+              config,
+              createdAt: Date.now(),
+              rawBytes: decoded.rawBytes
+            };
+
+            audioTracks = await trackStore.saveTrack(track);
+            decodedCache.set(id, {
+              buffer: decoded.buffer,
+              mono: decoded.mono,
+              sampleRate: decoded.sampleRate,
+              durationSec: decoded.durationSec
+            });
+            currentScenario.customAudioId = id;
+            soundMap.setCustomTrack(decoded.buffer, onsetsSec, config);
+            controls.setAudioTracks(audioTracks, id);
+            controls.setAudioNotice({
+              kind: 'status',
+              text: `"${track.name}" yüklendi (${onsetsSec.length} vuruş).`
+            });
+          } catch {
+            controls.setAudioNotice({
+              kind: 'error',
+              text: 'Ses tarayıcı deposuna kaydedilemedi.'
+            });
+          } finally {
+            controls.setAudioBusy(false);
+          }
+        })();
+      },
+      onUpdateCustomAudioConfig: (trackId, config) => {
+        const target = audioTracks.find((t) => t.id === trackId);
+        if (!target) {
+          return;
+        }
+        target.config = { ...config };
+        const cached = decodedCache.get(trackId);
+        if (cached) {
+          target.onsetsSec = detectOnsets(cached.mono, cached.sampleRate, {
+            sensitivity: config.sensitivity,
+            trimStartSec: config.trimStartSec,
+            trimEndSec: config.trimEndSec
+          });
+        }
+
+        if (currentScenario.customAudioId === trackId) {
+          soundMap.updateCustomTrackConfig(config, target.onsetsSec);
+        }
+        controls.setAudioTracks(audioTracks, currentScenario.customAudioId);
+
+        pendingPersistArgs = {
+          trackId,
+          config: { ...config },
+          onsetsSec: [...target.onsetsSec]
+        };
+        if (pendingPersistTimer !== null) {
+          clearTimeout(pendingPersistTimer);
+        }
+        pendingPersistTimer = setTimeout(() => {
+          flushPendingTrackConfig();
+        }, 60);
+      },
+      onPreviewCustomAudio: (trackId) => {
+        void (async () => {
+          soundMap.unlock();
+          if (currentScenario.customAudioId !== trackId || !soundMap.hasCustomTrack()) {
+            await activateCustomTrack(trackId);
+          }
+          soundMap.previewCustomTrack(3);
+        })();
+      },
+      onDeleteCustomAudio: (trackId) => {
+        void (async () => {
+          flushPendingTrackConfig();
+          audioTracks = await trackStore.deleteTrack(trackId);
+          decodedCache.delete(trackId);
+          if (currentScenario.customAudioId === trackId) {
+            currentScenario.customAudioId = undefined;
+            soundMap.clearCustomTrack();
+          }
+          controls.setAudioTracks(audioTracks, currentScenario.customAudioId);
+          controls.setAudioNotice({ kind: 'status', text: 'Özel ses silindi.' });
+        })();
       }
     }
   );
+
+  void trackStore.listTracks().then(async (tracks) => {
+    audioTracks = tracks;
+    controls.setAudioTracks(audioTracks, currentScenario.customAudioId);
+    if (currentScenario.customAudioId) {
+      await activateCustomTrack(currentScenario.customAudioId);
+    }
+  });
 
   // Expose deterministic frame driver for headless visual/video export pipelines
   window.__RING_ESCAPE_DRIVER__ = {

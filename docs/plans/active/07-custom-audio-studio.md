@@ -182,7 +182,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Create `games/ring-escape/src/ui/audioStudio.ts` (`AudioStudioPanel` with track select, audio upload input, HiDPI Canvas 2D waveform + trim window + onset ticks, `Vuruş Dilimi` / `Akış Kapısı` mode toggle, trim/sensitivity/step sliders, `Önizle` & `Sil` controls); wire it inside Tab 1 of `games/ring-escape/src/ui/controls.ts`; add token-compliant styles in `games/ring-escape/index.html` (zero raw hex in component rules, zero emojis, zero `transition: all`, `:focus-visible`, `prefers-reduced-motion`).
   - Proof: `npm run typecheck; if ($LASTEXITCODE -eq 0) { npm run build }`
 
-- [ ] **Commit 5:** `feat(ring-escape): wire IndexedDB track loading, live switching, and docs`
+- [x] **Commit 5:** `feat(ring-escape): wire IndexedDB track loading, live switching, and docs`
   - Work: Wire `IndexedDbTrackStore`, `decodeAudioFile`, `detectOnsets`, `buildWaveformPeaks`, live config/trim updates, `Önizle`, and scenario switching/reset cursor sync in `games/ring-escape/src/main.ts`; update `games/ring-escape/AGENTS.md` (<80 lines) documenting the custom audio flow.
   - Proof: `npm run verify`
 
