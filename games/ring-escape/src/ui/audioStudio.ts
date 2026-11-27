@@ -51,10 +51,11 @@ function createAudioIcon(kind: 'upload' | 'play' | 'trash', size = 14): SVGSVGEl
 
 function formatTimeSec(sec: number): string {
   const safe = Number.isFinite(sec) ? Math.max(0, sec) : 0;
-  const mins = Math.floor(safe / 60);
-  const rem = safe - mins * 60;
-  const whole = Math.floor(rem);
-  const tenths = Math.floor((rem - whole) * 10);
+  const totalTenths = Math.round(safe * 10);
+  const mins = Math.floor(totalTenths / 600);
+  const remTenths = totalTenths % 600;
+  const whole = Math.floor(remTenths / 10);
+  const tenths = remTenths % 10;
   return `${mins}:${String(whole).padStart(2, '0')}.${tenths}`;
 }
 
