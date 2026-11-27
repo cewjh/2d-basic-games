@@ -1,6 +1,6 @@
 # Plan 05: Block Breaker Race (`games/block-breaker`)
 
-- **Status:** Active (Ready for Fresh-Session Execution)
+- **Status:** Archived (Completed 2026-11-27)
 - **Scope:** `games/block-breaker/` (new isolated game) + minor backwards-compatible synth additions in `packages/audio/` + final handoff docs (`docs/NOW.md`, archive plan)
 
 ---
@@ -192,7 +192,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Implement `src/audio/soundMap.ts` (depth/combo pitch escalation + per-event throttle), `src/ui/storage.ts` (`bb_custom_scenarios_v1`, `blob:` stripping, JSON import/export) + expand `tests/scenario-storage.test.ts`, `src/ui/controls.ts` (bottom safe-dock + 2-tab Minimal Arcade Studio: `Yarışçılar & Füzyon` + `Parkur & Kurallar` with `Detay` and closed `Gelişmiş Ayarlar`), and `src/main.ts` (`GameBridge` + `window.__BLOCK_BREAKER_DRIVER__` + live visual updates).
   - Proof: `npm run verify`
 
-- [ ] **Commit 7:** `docs(block-breaker): complete browser visual QA, archive plan 05, and refresh handoff`
+- [x] **Commit 7:** `docs(block-breaker): complete browser visual QA, archive plan 05, and refresh handoff`
   - Work: Run `npm run dev` and perform Browser Visual QA via browser subagent at both Desktop (`1440×900` inside `apps/hub`, confirming both Weapon Ball & Block Breaker appear and Hub search/tag filter activates cleanly) and Mobile (`390×844` standalone/iframe), checking all 4 presets (`1v1-classic`, `fusion-clash` stacked layout, `quad-race-4`, `shared-pit-chaos`), 2-tab Settings drawer, Fusion creation, optional avatar badge/ring, and `0` console errors. Move `docs/plans/active/05-block-breaker.md` → `docs/plans/archive/05-block-breaker.md` and refresh `docs/NOW.md` (<60 lines) pointing to `06-ring-escape`.
   - Proof: `npm run verify` exit code `0` + Browser Visual QA screenshots verified with `0` console errors.
 
