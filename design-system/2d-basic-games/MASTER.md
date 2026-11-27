@@ -1,6 +1,6 @@
 # Design System Contract — `2d-basic-games`
 
-- **Aesthetic Direction:** **Tactile Arcade Broadcast Deck** — inspired by 9:16 vertical broadcast field monitors and tactile arcade test rigs rather than generic SaaS dashboards.
+- **Aesthetic Direction:** **Minimal Arcade Stage** — clean, game-first 9:16 vertical stage and restrained dark controls without developer telemetry, debug badges, or cockpit clutter.
 - **Applies To:** `apps/hub` and UI chrome around all games under `games/*`.
 
 ---
@@ -17,14 +17,14 @@ Every UI stylesheet MUST consume semantic/component CSS variables (`tokens.css`)
 | Carbon Surface | `--raw-carbon-900` | `#14161B` | Sidebar rail & top transport bar |
 | Carbon Elevated | `--raw-carbon-850` | `#1B1E26` | Cards, segmented trays, controls |
 | Carbon Hover | `--raw-carbon-800` | `#232732` | Interactive hover surface |
-| Carbon Border | `--raw-carbon-700` | `#2E3342` | Hairline hardware dividers |
+| Carbon Border | `--raw-carbon-700` | `#2E3342` | Hairline dividers |
 | Ink Primary | `--raw-ink-100` | `#F3F4F6` | Primary labels & headings (`>15:1` on carbon) |
 | Ink Secondary | `--raw-ink-300` | `#A4ACB9` | Descriptions & metadata (`>7.2:1`, WCAG AAA) |
-| Ink Muted | `--raw-ink-500` | `#7A8294` | Keyboard hints & subtle chrome (`>4.6:1`, WCAG AA) |
+| Ink Muted | `--raw-ink-500` | `#7A8294` | Secondary hints (`>4.6:1`, WCAG AA) |
 | Signal Primary | `--raw-signal-500` | `#FF4D2E` | Arcade Vermilion — primary selection & active focus |
 | Signal Pressed | `--raw-signal-600` | `#E03E21` | Pressed / active accent |
-| Telemetry Amber | `--raw-amber-500` | `#F59E0B` | Playback rate & active mode indicator |
-| Live Emerald | `--raw-emerald-500` | `#10B981` | Live `GameBridge` connection dot |
+| Telemetry Amber | `--raw-amber-500` | `#F59E0B` | Active speed / pickup indicator |
+| Live Emerald | `--raw-emerald-500` | `#10B981` | Positive / match-complete accent |
 
 ### Layer 2 & 3 — Semantic & Component Tokens
 
@@ -38,18 +38,20 @@ Every UI stylesheet MUST consume semantic/component CSS variables (`tokens.css`)
 
 ## 2. Typography Contract
 
-- **Display / Headings (`--font-display`):** `'Chakra Petch', sans-serif` (weights `600`, `700`) — crisp geometric arcade/hardware personality.
+- **Display / Headings (`--font-display`):** `'Chakra Petch', sans-serif` (weights `600`, `700`) — crisp geometric arcade personality.
 - **UI Body & Controls (`--font-sans`):** `'Plus Jakarta Sans', system-ui, sans-serif` (weights `400`, `500`, `600`) — full Turkish glyph support without falling back to generic `Inter`.
-- **Telemetry / Shortcuts / Paths (`--font-mono`):** `'JetBrains Mono', ui-monospace, monospace` (weights `400`, `500`) — always pair numeric readouts with `font-variant-numeric: tabular-nums`.
+- **Numeric Readouts (`--font-mono`):** `'JetBrains Mono', ui-monospace, monospace` (weights `400`, `500`, `700`) — always pair timers/HP/scores with `font-variant-numeric: tabular-nums`.
 - **Scale & Line Length:** Keep descriptions under 80 characters per line (`min-w-0`, `line-clamp-2`, or `truncate` inside flex/grid items).
 
 ---
 
-## 3. Layout, Spacing & Iconography
+## 3. Minimal Arcade Stage, Layout & Iconography
 
 - **4/8px Rhythm:** Use `--space-1` (`4px`) through `--space-8` (`32px`) strictly.
-- **Signature Visual Focus:** Center the **9:16 Broadcast Monitor Bezel** (subtle corner registration ticks + `9:16 • 1080×1920` header strip over a calm dot-grid stage). Keep surrounding panels restrained and high-contrast.
-- **No Duplicated Empty States:** Never repeat the same empty-catalog message in both the sidebar and center stage. When 0 games exist, show a single clear **Standby Signal Card** inside the monitor bezel and a concise catalog hint in the rail.
+- **Game-First Frame:** Center a clean `9:16` frame (`monitor-bezel`) without corner registration ticks, technical header strips (`9:16 • v0.1.0`), `Canlı simülasyon` connection pills, or bottom keyboard-shortcut bars. Keep keyboard shortcuts active without cluttering the stage.
+- **Single-Row Desktop Toolbar:** Hub playback controls (`Duraklat`, `Sıfırla`, `0.5× / 1× / 2×`, `9:16 / Sığdır`, `Tam Ekran`) sit on one horizontal row on desktop. Hide search/tag filters in the rail when `<= 1` game exists.
+- **Progressive Disclosure in Game Settings:** Default to compact player-facing controls (e.g., team bar + single-row roster); place per-item fine-tuning (`Detay`) and expert parameters (`Seed`, pixel bounds, JSON import/export) inside collapsed panels (`Gelişmiş Ayarlar`).
+- **Clean Player-Facing Turkish Copy:** Never surface developer jargon (`120 Hz DETERMINISTIC`, `SEED #`, `FIXED LOADOUT`, `Lead Changes`, `Vite MPA · iframe`) on the main game viewport.
 - **Vector-Only Icons:** Inline SVG icons (`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="1.75"`). Never use emojis (`🎮`, `🚀`, `⚙️`) for UI controls. Decorative icons beside text MUST carry `aria-hidden="true"`.
 
 ---
@@ -68,7 +70,7 @@ Every UI stylesheet MUST consume semantic/component CSS variables (`tokens.css`)
 
 - [ ] `color-scheme: dark` and `<meta name="theme-color" content="#0D0E11">` present.
 - [ ] Skip link (`Sahneye atla`) targets main stage; keyboard tab order matches visual layout.
-- [ ] Active toggles expose `aria-pressed`; live status exposes `role="status" aria-live="polite"`.
+- [ ] Active toggles expose `aria-pressed`; validation/status banners expose `role="alert"` / `role="status"`.
 - [ ] Touch controls have `touch-action: manipulation` and comfortable hit targets (`>= 36px` desktop, `>= 40px` touch).
 - [ ] `@media (prefers-reduced-motion: reduce)` disables non-essential transitions.
 - [ ] Verified visually at both desktop (`1440×900`) and narrow mobile (`390×844` / `375px`) with `0` console errors.
