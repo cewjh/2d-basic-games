@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProceduralAudio } from '@games/audio';
+import { midiToFreq, ProceduralAudio } from '@games/audio';
 
 describe('ProceduralAudio', () => {
   afterEach(() => {
@@ -20,7 +20,20 @@ describe('ProceduralAudio', () => {
       audio.playBlockHit();
       audio.playBlockHit(1.8, 0.9);
       audio.playLaser(0.7);
+      audio.playNote(440, 'marimba');
+      audio.playNote(523.25, 'bell', 0.25, 0.8);
+      audio.playNote(659.25, 'synth', 0.2, 0.9);
+      audio.playRingBreak(0.6, 0.9);
     }).not.toThrow();
+  });
+
+  it('converts MIDI note numbers to Hz with safe clamping and fallback', () => {
+    expect(midiToFreq(69)).toBeCloseTo(440, 5);
+    expect(midiToFreq(60)).toBeCloseTo(261.625565, 4);
+    expect(midiToFreq(72)).toBeCloseTo(523.251131, 4);
+    expect(midiToFreq(Number.NaN)).toBeCloseTo(midiToFreq(60), 5);
+    expect(midiToFreq(0)).toBeCloseTo(midiToFreq(12), 5);
+    expect(midiToFreq(200)).toBeCloseTo(midiToFreq(127), 5);
   });
 
   it('tracks mute state cleanly', () => {
@@ -107,6 +120,70 @@ describe('ProceduralAudio', () => {
     audio.playWin();
     audio.playBlockHit(1.4, 0.8);
     audio.playLaser(0.9);
+    audio.playNote(440, 'marimba');
+    audio.playNote(523.25, 'bell');
+    audio.playNote(659.25, 'synth');
+    audio.playRingBreak(0.5, 0.8);
     expect(createdOscillators.length).toBe(beforeMutedCount);
+  });
+
+  it('lazily routes audio through a DynamicsCompressorNode when supported', () => {
+    const gainTargets: unknown[] = [];
+    const compTargets: unknown[] = [];
+    const compNode = {
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+      attack: { value: 0 },
+      release: { value: 0 },
+      connect: vi.fn((dest: unknown) => {
+        compTargets.push(dest);
+      })
+    };
+
+    class MockCompressorAudioContext {
+      currentTime = 0;
+      state: AudioContextState = 'running';
+      destination = { kind: 'destination' } as unknown as AudioDestinationNode;
+      createDynamicsCompressor = vi.fn(() => compNode);
+      createOscillator = vi.fn(() => ({
+        type: 'sine' as OscillatorType,
+        frequency: {
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn()
+        },
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn()
+      }));
+      createGain = vi.fn(() => ({
+        gain: {
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn()
+        },
+        connect: vi.fn((dest: unknown) => {
+          gainTargets.push(dest);
+        })
+      }));
+    }
+
+    const mockCtx = new MockCompressorAudioContext();
+    vi.stubGlobal('window', {
+      AudioContext: vi.fn(() => mockCtx)
+    });
+
+    const audio = new ProceduralAudio();
+    expect(audio.unlock()).toBe(true);
+    audio.playNote(midiToFreq(69), 'marimba', 0.24, 0.8);
+    audio.playNote(midiToFreq(72), 'bell', 0.24, 0.8);
+    audio.playNote(midiToFreq(76), 'synth', 0.24, 0.8);
+    audio.playRingBreak(0.75, 0.9);
+
+    expect(mockCtx.createDynamicsCompressor).toHaveBeenCalledTimes(1);
+    expect(compTargets).toEqual([mockCtx.destination]);
+    expect(gainTargets.length).toBeGreaterThan(0);
+    for (const target of gainTargets) {
+      expect(target).toBe(compNode);
+    }
   });
 });

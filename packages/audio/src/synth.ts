@@ -1,5 +1,15 @@
 const GAIN_FLOOR = 0.0001;
 
+export type NoteTimbre = 'marimba' | 'bell' | 'synth';
+
+/**
+ * Converts a MIDI note number to frequency in Hz (A4 = 69 -> 440 Hz).
+ */
+export function midiToFreq(midiNote: number): number {
+  const safeMidi = Number.isFinite(midiNote) ? Math.max(12, Math.min(127, midiNote)) : 60;
+  return 440 * Math.pow(2, (safeMidi - 69) / 12);
+}
+
 type AudioContextConstructor = new () => AudioContext;
 
 function resolveAudioContextCtor(): AudioContextConstructor | null {
@@ -32,6 +42,7 @@ function clampPitchScale(pitchScale: number): number {
  */
 export class ProceduralAudio {
   private ctx: AudioContext | null = null;
+  private masterOutput: AudioNode | null = null;
   private muted = false;
 
   unlock(): boolean {
@@ -110,6 +121,73 @@ export class ProceduralAudio {
     this.playTone('sine', 1860, 740, 0.075, 0.06 * scale);
   }
 
+  playNote(
+    freqHz: number,
+    timbre: NoteTimbre = 'marimba',
+    durationSec = 0.24,
+    intensity = 0.7
+  ): void {
+    const freq = Number.isFinite(freqHz) ? Math.max(40, Math.min(4400, freqHz)) : 440;
+    const dur = Number.isFinite(durationSec) ? Math.max(0.05, Math.min(1.5, durationSec)) : 0.24;
+    const scale = clampIntensity(intensity);
+
+    switch (timbre) {
+      case 'bell':
+        this.playTone('sine', freq, freq * 1.001, dur * 1.3, 0.15 * scale);
+        this.playTone('triangle', freq * 2, freq * 2.002, dur * 0.85, 0.07 * scale);
+        this.playTone('sine', freq * 3, freq * 2.99, dur * 0.55, 0.035 * scale);
+        break;
+      case 'synth':
+        this.playTone('triangle', freq, freq * 0.998, dur * 0.95, 0.16 * scale);
+        this.playTone('sawtooth', freq * 2, freq * 1.98, dur * 0.35, 0.05 * scale);
+        break;
+      case 'marimba':
+      default:
+        this.playTone('sine', freq, freq * 0.996, dur, 0.19 * scale);
+        this.playTone('sine', freq * 4, freq * 3.98, dur * 0.28, 0.045 * scale);
+        break;
+    }
+  }
+
+  playRingBreak(progress = 0.5, intensity = 0.85): void {
+    const p = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0.5;
+    const scale = clampIntensity(intensity);
+    const base = 330 + p * 330;
+    this.playTone('triangle', base, base * 1.01, 0.16, 0.14 * scale, 0);
+    this.playTone('sine', base * 1.5, base * 1.51, 0.16, 0.1 * scale, 0.028);
+    this.playTone('sine', base * 2, base * 2.01, 0.2, 0.08 * scale, 0.055);
+    this.playTone('sawtooth', base * 0.8, base * 0.35, 0.09, 0.09 * scale, 0);
+  }
+
+  private getMasterOutput(ctx: AudioContext): AudioNode {
+    if (this.masterOutput) {
+      return this.masterOutput;
+    }
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const comp = ctx.createDynamicsCompressor();
+      if (comp.threshold) {
+        comp.threshold.value = -14;
+      }
+      if (comp.knee) {
+        comp.knee.value = 18;
+      }
+      if (comp.ratio) {
+        comp.ratio.value = 8;
+      }
+      if (comp.attack) {
+        comp.attack.value = 0.003;
+      }
+      if (comp.release) {
+        comp.release.value = 0.14;
+      }
+      comp.connect(ctx.destination);
+      this.masterOutput = comp;
+      return comp;
+    }
+    this.masterOutput = ctx.destination;
+    return ctx.destination;
+  }
+
   private ensureReadyContext(): AudioContext | null {
     if (this.muted) {
       return null;
@@ -148,7 +226,7 @@ export class ProceduralAudio {
     gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, endTime);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getMasterOutput(ctx));
 
     osc.start(startTime);
     osc.stop(endTime + 0.01);

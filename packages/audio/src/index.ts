@@ -1,1 +1,1 @@
-export { ProceduralAudio } from './synth';
+export { ProceduralAudio, midiToFreq, type NoteTimbre } from './synth';
