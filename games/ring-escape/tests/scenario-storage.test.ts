@@ -23,8 +23,39 @@ import {
   normalizeScenario,
   type ScenarioConfig
 } from '../src/sim';
+import {
+  CUSTOM_SCENARIOS_STORAGE_KEY,
+  deleteCustomScenario,
+  exportScenarioJson,
+  loadCustomScenarios,
+  parseScenarioJson,
+  saveCustomScenario,
+  stripEphemeralAvatars
+} from '../src/ui/storage';
 
-describe('ring-escape scenario normalization and cloning', () => {
+class MemoryStorage implements Storage {
+  private map = new Map<string, string>();
+  get length(): number {
+    return this.map.size;
+  }
+  clear(): void {
+    this.map.clear();
+  }
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null;
+  }
+  key(index: number): string | null {
+    return Array.from(this.map.keys())[index] ?? null;
+  }
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+  setItem(key: string, value: string): void {
+    this.map.set(key, value);
+  }
+}
+
+describe('ring-escape scenario normalization and storage', () => {
   it('deep clones scenarios without shared mutable nested references', () => {
     const original = classicEscape as ScenarioConfig;
     const copy = cloneScenario(original);
@@ -119,5 +150,67 @@ describe('ring-escape scenario normalization and cloning', () => {
       ]
     });
     expect(escapeWithFive.ok).toBe(false);
+  });
+
+  it('saves, loads, updates, and deletes custom scenarios in storage while stripping blob URLs', () => {
+    const storage = new MemoryStorage();
+    const custom: ScenarioConfig = {
+      ...(classicEscape as ScenarioConfig),
+      id: 'custom-re-1',
+      name: 'Özel Halka',
+      isCustom: true,
+      racers: [
+        {
+          id: 'r1',
+          label: 'Özel',
+          color: '#22D3EE',
+          avatarUrl: 'blob:http://localhost:5173/1234',
+          hpDisplay: 'badge'
+        }
+      ]
+    };
+
+    const stripped = stripEphemeralAvatars(custom);
+    expect(stripped.racers[0]!.avatarUrl).toBeUndefined();
+
+    saveCustomScenario(custom, storage);
+    const loaded = loadCustomScenarios(storage);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]!.id).toBe('custom-re-1');
+    expect(loaded[0]!.isCustom).toBe(true);
+    expect(loaded[0]!.racers[0]!.avatarUrl).toBeUndefined();
+
+    saveCustomScenario({ ...custom, name: 'Özel Halka Güncel' }, storage);
+    expect(loadCustomScenarios(storage)[0]!.name).toBe('Özel Halka Güncel');
+
+    const afterDelete = deleteCustomScenario('custom-re-1', storage);
+    expect(afterDelete).toHaveLength(0);
+    expect(loadCustomScenarios(storage)).toHaveLength(0);
+  });
+
+  it('round-trips JSON export/import and handles corrupt storage/JSON gracefully', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(CUSTOM_SCENARIOS_STORAGE_KEY, '{corrupt json');
+    expect(loadCustomScenarios(storage)).toEqual([]);
+
+    const json = exportScenarioJson({
+      ...(classicEscape as ScenarioConfig),
+      racers: [
+        {
+          id: 'r1',
+          label: 'Test',
+          color: '#22D3EE',
+          avatarUrl: 'blob:http://localhost/abc'
+        }
+      ]
+    });
+    const parsed = parseScenarioJson(json);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.scenario.isCustom).toBe(true);
+      expect(parsed.scenario.racers[0]!.avatarUrl).toBeUndefined();
+    }
+
+    expect(parseScenarioJson('not json').ok).toBe(false);
   });
 });
