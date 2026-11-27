@@ -1,4 +1,10 @@
-import { midiToFreq, ProceduralAudio, type NoteTimbre } from '@games/audio';
+import {
+  CustomAudioPlayer,
+  midiToFreq,
+  ProceduralAudio,
+  type CustomAudioTrackConfig,
+  type NoteTimbre
+} from '@games/audio';
 import type { TimedEvent } from '@games/core';
 import type { MelodyId, SimEvent } from '../sim';
 import { MELODIES } from './melodies';
@@ -16,6 +22,7 @@ const MIN_NOTE_GAP_MS = 55;
 
 export class RingEscapeSoundMap {
   private readonly audio = new ProceduralAudio();
+  private readonly customPlayer = new CustomAudioPlayer(this.audio);
   private lastPlayedMs: Record<string, number> = {};
   private lastNoteAtMs = -1000;
   private noteIndex = 0;
@@ -27,12 +34,47 @@ export class RingEscapeSoundMap {
     this.timbre = timbre;
   }
 
+  getAudioContext(): AudioContext | null {
+    return this.audio.getContext();
+  }
+
+  setCustomTrack(
+    buffer: AudioBuffer,
+    onsetsSec: readonly number[],
+    config: CustomAudioTrackConfig
+  ): void {
+    this.customPlayer.loadBuffer(buffer, onsetsSec, config);
+  }
+
+  updateCustomTrackConfig(
+    config: CustomAudioTrackConfig,
+    recomputedOnsetsSec?: readonly number[]
+  ): void {
+    this.customPlayer.updateConfig(config, recomputedOnsetsSec);
+  }
+
+  clearCustomTrack(): void {
+    this.customPlayer.clear();
+  }
+
+  hasCustomTrack(): boolean {
+    return this.customPlayer.hasBuffer();
+  }
+
+  previewCustomTrack(count = 3): void {
+    this.audio.unlock();
+    this.customPlayer.preview(count);
+  }
+
   unlock(): boolean {
     return this.audio.unlock();
   }
 
   setMuted(muted: boolean): void {
     this.audio.setMuted(muted);
+    if (muted) {
+      this.customPlayer.stopAll();
+    }
   }
 
   isMuted(): boolean {
@@ -43,6 +85,8 @@ export class RingEscapeSoundMap {
     this.lastPlayedMs = {};
     this.lastNoteAtMs = -1000;
     this.noteIndex = 0;
+    this.customPlayer.resetCursor();
+    this.customPlayer.stopAll();
   }
 
   private canPlay(key: string, timeMs: number, minGapMs: number): boolean {
@@ -52,6 +96,20 @@ export class RingEscapeSoundMap {
     }
     this.lastPlayedMs[key] = timeMs;
     return true;
+  }
+
+  private playBounceAudio(timeMs: number, intensity: number): void {
+    if (timeMs - this.lastNoteAtMs < MIN_NOTE_GAP_MS) {
+      return;
+    }
+    if (this.customPlayer.hasBuffer()) {
+      const played = this.customPlayer.triggerBounce(intensity);
+      if (played) {
+        this.lastNoteAtMs = timeMs;
+        return;
+      }
+    }
+    this.playNextMelodyNote(timeMs, intensity);
   }
 
   private playNextMelodyNote(timeMs: number, intensity: number): void {
@@ -92,13 +150,13 @@ export class RingEscapeSoundMap {
       switch (ev.type) {
         case 'ring_bounce':
           if (this.canPlay('ring_bounce', timeMs, COOLDOWN_MS.ring_bounce)) {
-            this.playNextMelodyNote(timeMs, Math.min(1.15, 0.52 + ev.intensity * 0.45));
+            this.playBounceAudio(timeMs, Math.min(1.15, 0.52 + ev.intensity * 0.45));
             emittedThisBatch += 1;
           }
           break;
         case 'lip_bounce':
           if (this.canPlay('lip_bounce', timeMs, COOLDOWN_MS.lip_bounce)) {
-            this.playNextMelodyNote(timeMs, Math.min(1.2, 0.6 + ev.intensity * 0.45));
+            this.playBounceAudio(timeMs, Math.min(1.2, 0.6 + ev.intensity * 0.45));
             emittedThisBatch += 1;
           }
           break;

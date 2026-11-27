@@ -101,6 +101,7 @@ export interface ScenarioConfig {
   mode: GameMode;
   bounceRule: BounceRule;
   melodyId: MelodyId;
+  customAudioId?: string;
   timbre: NoteTimbre;
   themeId: ThemeId;
   racers: RacerConfig[];
@@ -259,6 +260,7 @@ export interface SimState {
   mode: GameMode;
   bounceRule: BounceRule;
   melodyId: MelodyId;
+  customAudioId?: string;
   timbre: NoteTimbre;
   themeId: ThemeId;
   centerX: number;

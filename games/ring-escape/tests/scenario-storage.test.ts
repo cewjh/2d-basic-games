@@ -213,4 +213,41 @@ describe('ring-escape scenario normalization and storage', () => {
 
     expect(parseScenarioJson('not json').ok).toBe(false);
   });
+
+  it('normalizes and round-trips customAudioId through storage and JSON export/import', () => {
+    const storage = new MemoryStorage();
+    const withAudio = normalizeScenario({
+      ...(classicEscape as ScenarioConfig),
+      id: 'custom-re-audio',
+      isCustom: true,
+      customAudioId: '  track-abc-123  '
+    });
+    expect(withAudio.ok).toBe(true);
+    if (!withAudio.ok) {
+      return;
+    }
+    expect(withAudio.scenario.customAudioId).toBe('track-abc-123');
+
+    const emptyAudio = normalizeScenario({
+      ...(classicEscape as ScenarioConfig),
+      customAudioId: '   '
+    });
+    expect(emptyAudio.ok).toBe(true);
+    if (emptyAudio.ok) {
+      expect(emptyAudio.scenario.customAudioId).toBeUndefined();
+    }
+
+    const cloned = cloneScenario(withAudio.scenario);
+    expect(cloned.customAudioId).toBe('track-abc-123');
+
+    saveCustomScenario(withAudio.scenario, storage);
+    const loaded = loadCustomScenarios(storage);
+    expect(loaded[0]?.customAudioId).toBe('track-abc-123');
+
+    const parsed = parseScenarioJson(exportScenarioJson(withAudio.scenario));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.scenario.customAudioId).toBe('track-abc-123');
+    }
+  });
 });

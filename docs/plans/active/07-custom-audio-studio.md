@@ -174,7 +174,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Add `getContext()` and `getMasterOutputNode()` to `packages/audio/src/synth.ts`; create `packages/audio/src/decode.ts`, `packages/audio/src/slicer.ts` (`CustomAudioPlayer` with `onset` & `flow` engines, `5 ms`/`35 ms` envelopes, `<= 2` voice cap, headless safety), and `packages/audio/src/trackStore.ts` (`createIndexedDbTrackStore`, `createMemoryTrackStore`); export all from `packages/audio/src/index.ts`; create `packages/audio/tests/slicer-store.test.ts` covering `decodeAudioArrayBuffer` copy safety & error handling, `CustomAudioPlayer` `onset`/`flow`/choke/mute/headless behavior, and `TrackStore` CRUD + max-track cap.
   - Proof: `npm run typecheck; if ($LASTEXITCODE -eq 0) { npm test -- packages/audio }`
 
-- [ ] **Commit 3:** `feat(ring-escape): add customAudioId metadata and custom audio playback in soundMap`
+- [x] **Commit 3:** `feat(ring-escape): add customAudioId metadata and custom audio playback in soundMap`
   - Work: Add optional `customAudioId?: string` to `ScenarioConfig` in `games/ring-escape/src/sim/types.ts` and preserve/sanitize it in `games/ring-escape/src/sim/scenario.ts`; update `games/ring-escape/src/audio/soundMap.ts` to route bounce events to `CustomAudioPlayer` when loaded and fall back cleanly to `melodyId`; extend `games/ring-escape/tests/scenario-storage.test.ts` for `customAudioId` round-trip.
   - Proof: `npm run typecheck; if ($LASTEXITCODE -eq 0) { npm test -- games/ring-escape }`
 

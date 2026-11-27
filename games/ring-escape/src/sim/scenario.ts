@@ -108,6 +108,10 @@ export function normalizeScenario(
   const melodyId: MelodyId = VALID_MELODIES.has(obj.melodyId as MelodyId)
     ? (obj.melodyId as MelodyId)
     : 'ode-to-joy';
+  const customAudioId =
+    typeof obj.customAudioId === 'string' && obj.customAudioId.trim().length > 0
+      ? obj.customAudioId.trim().slice(0, 64)
+      : undefined;
   const timbre: NoteTimbre = VALID_TIMBRES.has(obj.timbre as NoteTimbre)
     ? (obj.timbre as NoteTimbre)
     : 'marimba';
@@ -236,6 +240,7 @@ export function normalizeScenario(
       mode,
       bounceRule,
       melodyId,
+      ...(customAudioId ? { customAudioId } : {}),
       timbre,
       themeId,
       racers,
