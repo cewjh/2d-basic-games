@@ -1,0 +1,81 @@
+{
+  "id": "1v1-classic",
+  "title": "Klasik Düello",
+  "description": "Hızlı vs Çekiç — 6 kademeli klasik 1v1 paralel kulvar yarışı.",
+  "mode": "preset",
+  "seed": 20260501,
+  "layoutMode": "lanes-vertical",
+  "racers": [
+    {
+      "id": "speedy-1",
+      "label": "Speedy",
+      "color": "#EF4444",
+      "accentColor": "#FCA5A5",
+      "primaryAbility": "speedy",
+      "radius": 22
+    },
+    {
+      "id": "slammy-1",
+      "label": "Slammy",
+      "color": "#D97706",
+      "accentColor": "#FCD34D",
+      "primaryAbility": "slammy",
+      "radius": 24
+    }
+  ],
+  "course": {
+    "columns": 5,
+    "brickHeight": 34,
+    "brickGap": 6,
+    "spawnZoneHeight": 148,
+    "gravity": 880,
+    "maxBallSpeed": 2400,
+    "maxBallsPerLane": 24,
+    "maxDurationSec": 75,
+    "ballCollisions": false,
+    "layers": [
+      {
+        "rows": 3,
+        "hp": 12,
+        "kind": "normal",
+        "color": "#38BDF8",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 24,
+        "kind": "normal",
+        "color": "#22C55E",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 48,
+        "kind": "normal",
+        "color": "#F59E0B",
+        "pattern": "checker"
+      },
+      {
+        "rows": 2,
+        "hp": 90,
+        "kind": "armored",
+        "color": "#94A3B8",
+        "pattern": "gate"
+      },
+      {
+        "rows": 3,
+        "hp": 160,
+        "kind": "normal",
+        "color": "#EC4899",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 260,
+        "kind": "normal",
+        "color": "#EF4444",
+        "pattern": "solid"
+      }
+    ]
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "id": "fusion-clash",
+  "title": "Füzyon Çarpışması",
+  "description": "Speedyslam vs Duplisplode — üst / alt klasik 1v1 füzyon mücadelesi.",
+  "mode": "preset",
+  "seed": 20260502,
+  "layoutMode": "lanes-stacked",
+  "racers": [
+    {
+      "id": "speedyslam-1",
+      "label": "Speedyslam",
+      "color": "#EF4444",
+      "accentColor": "#D97706",
+      "primaryAbility": "speedy",
+      "secondaryAbility": "slammy",
+      "radius": 22
+    },
+    {
+      "id": "duplisplode-1",
+      "label": "Duplisplode",
+      "color": "#EC4899",
+      "accentColor": "#F97316",
+      "primaryAbility": "duplicator",
+      "secondaryAbility": "splodey",
+      "radius": 22
+    }
+  ],
+  "course": {
+    "columns": 8,
+    "brickHeight": 32,
+    "brickGap": 6,
+    "spawnZoneHeight": 132,
+    "gravity": 880,
+    "maxBallSpeed": 2400,
+    "maxBallsPerLane": 24,
+    "maxDurationSec": 75,
+    "ballCollisions": false,
+    "layers": [
+      {
+        "rows": 3,
+        "hp": 25,
+        "kind": "normal",
+        "color": "#38BDF8",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 60,
+        "kind": "normal",
+        "color": "#22C55E",
+        "pattern": "solid"
+      },
+      {
+        "rows": 2,
+        "hp": 110,
+        "kind": "bumper",
+        "color": "#A855F7",
+        "pattern": "bumper-pockets"
+      },
+      {
+        "rows": 3,
+        "hp": 175,
+        "kind": "normal",
+        "color": "#F59E0B",
+        "pattern": "solid"
+      },
+      {
+        "rows": 2,
+        "hp": 260,
+        "kind": "armored",
+        "color": "#94A3B8",
+        "pattern": "gate"
+      },
+      {
+        "rows": 3,
+        "hp": 340,
+        "kind": "normal",
+        "color": "#EC4899",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 450,
+        "kind": "normal",
+        "color": "#EF4444",
+        "pattern": "solid"
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "block-breaker",
+  "title": "Block Breaker Race",
+  "description": "Yetenekli toplar ve füzyonlarla blok kırma yarışı — 8 yetenek, 3 parkur düzeni.",
+  "engine": "custom-ts-canvas",
+  "entry": "/games/block-breaker/index.html",
+  "aspectRatio": "9:16",
+  "tags": ["race", "physics", "block-breaker", "9:16"],
+  "version": "0.1.0",
+  "supportsCustomization": true
+}

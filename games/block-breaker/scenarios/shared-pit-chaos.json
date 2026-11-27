@@ -1,0 +1,104 @@
+{
+  "id": "shared-pit-chaos",
+  "title": "Ortak Kuyu Kaosu",
+  "description": "4 yarışçı rampalı ve tamponlu tek dev kulede top çarpışmaları açık yarışıyor.",
+  "mode": "preset",
+  "seed": 20260504,
+  "layoutMode": "shared-pit",
+  "racers": [
+    {
+      "id": "speedy-pit",
+      "label": "Speedy",
+      "color": "#EF4444",
+      "accentColor": "#FCA5A5",
+      "primaryAbility": "speedy",
+      "radius": 22
+    },
+    {
+      "id": "splodey-pit",
+      "label": "Splodey",
+      "color": "#F97316",
+      "accentColor": "#FDBA74",
+      "primaryAbility": "splodey",
+      "radius": 22
+    },
+    {
+      "id": "duplicator-pit",
+      "label": "Duplicator",
+      "color": "#EC4899",
+      "accentColor": "#F9A8D4",
+      "primaryAbility": "duplicator",
+      "radius": 21
+    },
+    {
+      "id": "slammy-pit",
+      "label": "Slammy",
+      "color": "#D97706",
+      "accentColor": "#FCD34D",
+      "primaryAbility": "slammy",
+      "radius": 23
+    }
+  ],
+  "course": {
+    "columns": 10,
+    "brickHeight": 36,
+    "brickGap": 6,
+    "spawnZoneHeight": 156,
+    "gravity": 880,
+    "maxBallSpeed": 2400,
+    "maxBallsPerLane": 24,
+    "maxDurationSec": 75,
+    "ballCollisions": true,
+    "layers": [
+      {
+        "rows": 3,
+        "hp": 22,
+        "kind": "normal",
+        "color": "#38BDF8",
+        "pattern": "solid"
+      },
+      {
+        "rows": 2,
+        "hp": 55,
+        "kind": "ramp",
+        "color": "#06B6D4",
+        "pattern": "ramp-alternating"
+      },
+      {
+        "rows": 3,
+        "hp": 95,
+        "kind": "normal",
+        "color": "#22C55E",
+        "pattern": "solid"
+      },
+      {
+        "rows": 2,
+        "hp": 140,
+        "kind": "bumper",
+        "color": "#A855F7",
+        "pattern": "bumper-pockets"
+      },
+      {
+        "rows": 3,
+        "hp": 220,
+        "kind": "normal",
+        "color": "#F59E0B",
+        "pattern": "checker"
+      },
+      {
+        "rows": 2,
+        "hp": 320,
+        "kind": "armored",
+        "color": "#94A3B8",
+        "pattern": "gate"
+      },
+      {
+        "rows": 3,
+        "hp": 420,
+        "kind": "normal",
+        "color": "#EF4444",
+        "pattern": "solid"
+      }
+    ]
+  }
+}

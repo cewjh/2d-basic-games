@@ -1,0 +1,104 @@
+{
+  "id": "quad-race-4",
+  "title": "4'lü Büyük Yarış",
+  "description": "Grower, Sticky, Lazer ve Fibonacci dört paralel kulvarda karşı karşıya.",
+  "mode": "preset",
+  "seed": 20260503,
+  "layoutMode": "lanes-vertical",
+  "racers": [
+    {
+      "id": "grower-1",
+      "label": "Grower",
+      "color": "#22C55E",
+      "accentColor": "#86EFAC",
+      "primaryAbility": "grower",
+      "radius": 20
+    },
+    {
+      "id": "sticky-1",
+      "label": "Sticky",
+      "color": "#06B6D4",
+      "accentColor": "#67E8F9",
+      "primaryAbility": "sticky",
+      "radius": 20
+    },
+    {
+      "id": "lazer-1",
+      "label": "Lazer",
+      "color": "#3B82F6",
+      "accentColor": "#93C5FD",
+      "primaryAbility": "lazer",
+      "radius": 20
+    },
+    {
+      "id": "fibonacci-1",
+      "label": "Fibonacci",
+      "color": "#84CC16",
+      "accentColor": "#BEF264",
+      "primaryAbility": "fibonacci",
+      "radius": 20
+    }
+  ],
+  "course": {
+    "columns": 4,
+    "brickHeight": 34,
+    "brickGap": 5,
+    "spawnZoneHeight": 144,
+    "gravity": 880,
+    "maxBallSpeed": 2400,
+    "maxBallsPerLane": 24,
+    "maxDurationSec": 75,
+    "ballCollisions": false,
+    "layers": [
+      {
+        "rows": 3,
+        "hp": 15,
+        "kind": "normal",
+        "color": "#38BDF8",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 40,
+        "kind": "normal",
+        "color": "#22C55E",
+        "pattern": "solid"
+      },
+      {
+        "rows": 3,
+        "hp": 95,
+        "kind": "normal",
+        "color": "#F59E0B",
+        "pattern": "checker"
+      },
+      {
+        "rows": 2,
+        "hp": 180,
+        "kind": "armored",
+        "color": "#94A3B8",
+        "pattern": "gate"
+      },
+      {
+        "rows": 3,
+        "hp": 290,
+        "kind": "normal",
+        "color": "#A855F7",
+        "pattern": "solid"
+      },
+      {
+        "rows": 2,
+        "hp": 420,
+        "kind": "bumper",
+        "color": "#EC4899",
+        "pattern": "bumper-pockets"
+      },
+      {
+        "rows": 3,
+        "hp": 600,
+        "kind": "normal",
+        "color": "#EF4444",
+        "pattern": "solid"
+      }
+    ]
+  }
+}

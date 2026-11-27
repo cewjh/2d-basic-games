@@ -172,7 +172,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Add `playBlockHit(pitchScale = 1.0, intensity = 0.7)` and `playLaser(intensity = 0.6)` to `packages/audio/src/synth.ts`; extend `packages/audio/tests/synth.test.ts` to cover headless safety, exponential envelopes, and mute behavior.
   - Proof: `npm run typecheck && npm test -- packages/audio`
 
-- [ ] **Commit 2:** `feat(block-breaker): scaffold manifest, AGENTS.md, types, and 4 race presets`
+- [x] **Commit 2:** `feat(block-breaker): scaffold manifest, AGENTS.md, types, and 4 race presets`
   - Work: Create `games/block-breaker/game.manifest.json`, `games/block-breaker/AGENTS.md` (<80 lines), `games/block-breaker/index.html` (Minimal Arcade tokens/styles), `games/block-breaker/src/sim/types.ts`, and all 4 scenario JSON files (`1v1-classic`, `fusion-clash`, `quad-race-4`, `shared-pit-chaos`).
   - Proof: `npm run validate:manifests && npm run typecheck`
 
