@@ -49,7 +49,7 @@
     - 100% Turkish strings (`MAÇ BİTTİ`, `SÜRE`, `Hasar`, `Blok`, `Ok`, `Zehir`, `Hız`, `Alan`).
   - **Proof:** `npm run typecheck && npm test -- games/weapon-ball`
 
-- [ ] **Commit 3:** `refactor(weapon-ball): streamline settings studio to 2 clean tabs and fix select polish`
+- [x] **Commit 3:** `refactor(weapon-ball): streamline settings studio to 2 clean tabs and fix select polish`
   - `games/weapon-ball/src/ui/controls.ts`:
     - Drawer title: `Ayarlar`. Two tabs: `Kadro & Takımlar` (default) and `Oyun Ayarları`.
     - `Kadro & Takımlar`: Top compact team bar (quick presets `Tekli`, `2 Takım`, `Boss` + single-line team rows + `+ Takım`), bottom compact single-line fighter rows (`[Renk] [Ad] [Silah] [Takım] [Detay] [Sil]`) with single-open `expandedFighterId` details (`Max HP`, `Boyut`, `HP Görünümü`, `Avatar`).

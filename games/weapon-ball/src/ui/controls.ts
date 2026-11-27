@@ -25,8 +25,7 @@ import {
   WEAPON_SPECS,
   type FighterConfig,
   type ScenarioConfig,
-  type WeaponId,
-  type WeaponMode
+  type WeaponId
 } from '../sim';
 import { exportScenarioJson, parseScenarioJson } from './storage';
 
@@ -43,12 +42,11 @@ type IconName =
   | 'spark'
   | 'plus'
   | 'trash'
-  | 'users'
-  | 'save'
   | 'download'
-  | 'copy';
+  | 'copy'
+  | 'chevronDown';
 
-type DrawerTab = 'general' | 'teams' | 'fighters';
+type DrawerTab = 'roster' | 'rules';
 
 interface TeamEntry {
   name: string;
@@ -81,10 +79,9 @@ function createIcon(name: IconName, size = 16): SVGSVGElement {
     spark: ['M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2z'],
     plus: ['M12 5v14', 'M5 12h14'],
     trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
-    users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
-    save: ['M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z', 'M17 21v-8H7v8', 'M7 3v5h8'],
     download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
-    copy: ['M8 8h12v12H8z', 'M4 16H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1']
+    copy: ['M8 8h12v12H8z', 'M4 16H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1'],
+    chevronDown: ['M6 9l6 6 6-6']
   };
 
   for (const d of paths[name]) {
@@ -114,7 +111,9 @@ export class WeaponBallControls {
   private readonly callbacks: ControlsCallbacks;
   private draft: ScenarioConfig;
   private teams: TeamEntry[] = [];
-  private activeTab: DrawerTab = 'general';
+  private activeTab: DrawerTab = 'roster';
+  private expandedFighterId: string | null = null;
+  private advancedOpen = false;
   private paused = false;
   private muted = false;
   private speed = 1;
@@ -133,8 +132,8 @@ export class WeaponBallControls {
   private speedButtons = new Map<number, HTMLButtonElement>();
   private drawerBodyEl!: HTMLDivElement;
   private feedbackEl!: HTMLDivElement;
-  private applyBtn!: HTMLButtonElement;
-  private saveBtn!: HTMLButtonElement;
+  private primaryBtn!: HTMLButtonElement;
+  private secondarySaveBtn!: HTMLButtonElement;
   private deleteBtn!: HTMLButtonElement;
 
   constructor(
@@ -158,6 +157,7 @@ export class WeaponBallControls {
 
   setScenario(scenario: ScenarioConfig): void {
     this.draft = cloneScenario(scenario);
+    this.expandedFighterId = null;
     this.syncTeamsFromDraft();
     this.renderScenarioOptions();
     this.renderActiveTab();
@@ -218,33 +218,34 @@ export class WeaponBallControls {
     return this.presets.some((s) => s.id === id);
   }
 
+  private isCustomDraft(): boolean {
+    return this.draft.mode === 'custom' || this.isSavedCustomId(this.draft.id) || !this.isPresetId(this.draft.id);
+  }
+
   private renderShell(): void {
     this.root.innerHTML = '';
 
-    // Slide-Up Control Deck
     this.drawerEl = document.createElement('div');
     this.drawerEl.className = 'wb-drawer';
     this.drawerEl.setAttribute('role', 'dialog');
-    this.drawerEl.setAttribute('aria-label', 'Savaş ve Özel Mod Kontrol Paneli');
+    this.drawerEl.setAttribute('aria-label', 'Ayarlar');
 
     const drawerHead = document.createElement('div');
     drawerHead.className = 'wb-drawer-head';
     const title = document.createElement('h2');
     title.className = 'wb-drawer-title';
-    title.textContent = 'Mod & Takım Stüdyosu';
-    const closeBtn = this.makeIconBtn('close', 'Paneli Kapat', () => this.toggleDrawer(false));
+    title.textContent = 'Ayarlar';
+    const closeBtn = this.makeIconBtn('close', 'Kapat', () => this.toggleDrawer(false));
     drawerHead.append(title, closeBtn);
 
-    // 3 Tabs
     const tabBar = document.createElement('div');
     tabBar.className = 'wb-tabs';
     tabBar.setAttribute('role', 'tablist');
-    tabBar.setAttribute('aria-label', 'Panel sekmeleri');
+    tabBar.setAttribute('aria-label', 'Ayar sekmeleri');
 
     const tabs: Array<{ id: DrawerTab; label: string }> = [
-      { id: 'general', label: 'Genel & Arena' },
-      { id: 'teams', label: 'Takımlar' },
-      { id: 'fighters', label: 'Savaşçılar' }
+      { id: 'roster', label: 'Kadro & Takımlar' },
+      { id: 'rules', label: 'Oyun Ayarları' }
     ];
     for (const tabDef of tabs) {
       const tabBtn = document.createElement('button');
@@ -264,7 +265,6 @@ export class WeaponBallControls {
     this.drawerBodyEl = document.createElement('div');
     this.drawerBodyEl.className = 'wb-drawer-body';
 
-    // Sticky Footer
     const footer = document.createElement('div');
     footer.className = 'wb-drawer-foot';
 
@@ -274,12 +274,24 @@ export class WeaponBallControls {
     const footActions = document.createElement('div');
     footActions.className = 'wb-row';
 
-    this.applyBtn = document.createElement('button');
-    this.applyBtn.type = 'button';
-    this.applyBtn.className = 'wb-btn is-primary';
-    this.applyBtn.style.flex = '1 1 140px';
-    this.applyBtn.textContent = 'Uygula ve Maçı Başlat';
-    this.applyBtn.addEventListener('click', () => {
+    this.primaryBtn = document.createElement('button');
+    this.primaryBtn.type = 'button';
+    this.primaryBtn.className = 'wb-btn is-primary';
+    this.primaryBtn.style.flex = '1 1 140px';
+    this.primaryBtn.addEventListener('click', () => {
+      if (this.isCustomDraft()) {
+        const check = normalizeScenario({ ...this.draft, mode: 'custom' });
+        if (!check.ok) {
+          this.statusNotice = { kind: 'error', text: check.error };
+          this.syncState();
+          return;
+        }
+        this.statusNotice = null;
+        this.callbacks.onSaveCustomScenario(check.scenario);
+        this.toggleDrawer(false);
+        return;
+      }
+
       const check = normalizeScenario(this.draft);
       if (!check.ok) {
         this.statusNotice = { kind: 'error', text: check.error };
@@ -291,26 +303,27 @@ export class WeaponBallControls {
       this.toggleDrawer(false);
     });
 
-    this.saveBtn = document.createElement('button');
-    this.saveBtn.type = 'button';
-    this.saveBtn.className = 'wb-btn';
-    this.saveBtn.append(createIcon('save', 14), document.createTextNode('Kaydet'));
-    this.saveBtn.addEventListener('click', () => {
+    this.secondarySaveBtn = document.createElement('button');
+    this.secondarySaveBtn.type = 'button';
+    this.secondarySaveBtn.className = 'wb-btn';
+    this.secondarySaveBtn.textContent = 'Özel Kaydet';
+    this.secondarySaveBtn.addEventListener('click', () => {
       const check = normalizeScenario({ ...this.draft, mode: 'custom' });
       if (!check.ok) {
         this.statusNotice = { kind: 'error', text: check.error };
         this.syncState();
         return;
       }
-      this.statusNotice = { kind: 'status', text: `"${check.scenario.name}" kaydedildi.` };
+      this.statusNotice = null;
       this.callbacks.onSaveCustomScenario(check.scenario);
+      this.toggleDrawer(false);
     });
 
     this.deleteBtn = document.createElement('button');
     this.deleteBtn.type = 'button';
     this.deleteBtn.className = 'wb-btn is-icon';
     this.deleteBtn.setAttribute('aria-label', 'Kayıtlı özel modu sil');
-    this.deleteBtn.title = 'Kayıtlı Özel Modu Sil';
+    this.deleteBtn.title = 'Sil';
     this.deleteBtn.append(createIcon('trash', 15));
     this.deleteBtn.addEventListener('click', () => {
       if (!this.isSavedCustomId(this.draft.id)) {
@@ -321,18 +334,18 @@ export class WeaponBallControls {
       this.callbacks.onDeleteCustomScenario(this.draft.id);
     });
 
-    footActions.append(this.applyBtn, this.saveBtn, this.deleteBtn);
+    footActions.append(this.primaryBtn, this.secondarySaveBtn, this.deleteBtn);
     footer.append(this.feedbackEl, footActions);
 
     this.drawerEl.append(drawerHead, tabBar, this.drawerBodyEl, footer);
 
-    // Compact Bottom Safe-Dock (y = 1760..1920)
+    // Compact Bottom Safe-Dock
     const dock = document.createElement('div');
     dock.className = 'wb-dock';
 
     this.scenarioSelect = document.createElement('select');
     this.scenarioSelect.className = 'wb-select wb-scenario-select';
-    this.scenarioSelect.setAttribute('aria-label', 'Senaryo seç');
+    this.scenarioSelect.setAttribute('aria-label', 'Mod seç');
     this.scenarioSelect.addEventListener('change', () => {
       if (this.scenarioSelect.value === '__draft__') {
         return;
@@ -403,31 +416,439 @@ export class WeaponBallControls {
   private renderActiveTab(): void {
     this.drawerBodyEl.innerHTML = '';
     this.speedButtons.clear();
-    if (this.activeTab === 'general') {
-      this.renderGeneralTab();
-    } else if (this.activeTab === 'teams') {
-      this.renderTeamsTab();
+    if (this.activeTab === 'roster') {
+      this.renderRosterTab();
     } else {
-      this.renderFightersTab();
+      this.renderRulesTab();
     }
   }
 
-  private renderGeneralTab(): void {
-    // 1. Scenario Identity & Quick Create / Copy / JSON
+  private renderRosterTab(): void {
+    // 1. Compact Teams Bar
+    const teamSec = document.createElement('div');
+    teamSec.className = 'wb-section';
+
+    const teamHeader = document.createElement('div');
+    teamHeader.className = 'wb-label';
+    const teamTitle = document.createElement('span');
+    teamTitle.textContent = `Takımlar (${this.teams.length})`;
+
+    const teamActions = document.createElement('div');
+    teamActions.className = 'wb-row';
+
+    const ffaBtn = document.createElement('button');
+    ffaBtn.type = 'button';
+    ffaBtn.className = 'wb-btn';
+    ffaBtn.textContent = 'Tekli';
+    ffaBtn.addEventListener('click', () => {
+      this.draft.fighters.forEach((f, idx) => {
+        f.team = `Solo ${idx + 1}`;
+        f.accentColor = undefined;
+      });
+      this.syncTeamsFromDraft();
+      this.renderActiveTab();
+      this.syncState();
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+
+    const split2Btn = document.createElement('button');
+    split2Btn.type = 'button';
+    split2Btn.className = 'wb-btn';
+    split2Btn.textContent = '2 Takım';
+    split2Btn.addEventListener('click', () => {
+      const half = Math.ceil(this.draft.fighters.length / 2);
+      this.draft.fighters.forEach((f, idx) => {
+        const isTeamA = idx < half;
+        f.team = isTeamA ? 'Team A' : 'Team B';
+        f.accentColor = isTeamA ? TEAM_PALETTE[0]! : TEAM_PALETTE[1]!;
+      });
+      this.syncTeamsFromDraft();
+      this.renderActiveTab();
+      this.syncState();
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+
+    const bossBtn = document.createElement('button');
+    bossBtn.type = 'button';
+    bossBtn.className = 'wb-btn';
+    bossBtn.textContent = 'Boss';
+    bossBtn.addEventListener('click', () => {
+      const lastIdx = this.draft.fighters.length - 1;
+      this.draft.fighters.forEach((f, idx) => {
+        if (idx === lastIdx) {
+          f.team = 'Boss';
+          f.accentColor = TEAM_PALETTE[0]!;
+          f.maxHp = Math.max(400, f.maxHp);
+          f.radiusScale = 1.6;
+        } else {
+          f.team = 'Challengers';
+          f.accentColor = TEAM_PALETTE[1]!;
+          f.radiusScale = 1;
+        }
+      });
+      this.draft.mode = 'boss-raid';
+      this.syncTeamsFromDraft();
+      this.renderActiveTab();
+      this.syncState();
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+
+    const addTeamBtn = document.createElement('button');
+    addTeamBtn.type = 'button';
+    addTeamBtn.className = 'wb-btn';
+    addTeamBtn.append(createIcon('plus', 14), document.createTextNode('Takım'));
+    addTeamBtn.addEventListener('click', () => this.addNewTeam());
+
+    teamActions.append(ffaBtn, split2Btn, bossBtn, addTeamBtn);
+    teamHeader.append(teamTitle);
+
+    const teamListEl = document.createElement('div');
+    teamListEl.className = 'wb-fighter-list';
+
+    for (let i = 0; i < this.teams.length; i += 1) {
+      const team = this.teams[i]!;
+      const memberCount = this.draft.fighters.filter((f) => f.team === team.name).length;
+
+      const row = document.createElement('div');
+      row.className = 'wb-team-row';
+
+      const colorInput = document.createElement('input');
+      colorInput.type = 'color';
+      colorInput.className = 'wb-color';
+      colorInput.value = team.color;
+      colorInput.setAttribute('aria-label', `${team.name} takım rengi`);
+      colorInput.addEventListener('input', () => {
+        team.color = colorInput.value.toUpperCase();
+        for (const f of this.draft.fighters) {
+          if (f.team === team.name) {
+            f.accentColor = team.color;
+          }
+        }
+        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+      });
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'wb-input';
+      nameInput.style.flex = '1 1 100px';
+      nameInput.maxLength = 24;
+      nameInput.value = team.name;
+      nameInput.setAttribute('aria-label', `${team.name} takım adı`);
+      nameInput.addEventListener('change', () => {
+        const nextName = nameInput.value.trim().slice(0, 24);
+        const duplicate = this.teams.some((other, idx) => idx !== i && other.name === nextName);
+        if (!nextName || duplicate) {
+          nameInput.value = team.name;
+          if (duplicate) {
+            this.statusNotice = { kind: 'error', text: 'Bu takım adı zaten mevcut.' };
+            this.syncState();
+          }
+          return;
+        }
+        const prevName = team.name;
+        team.name = nextName;
+        for (const f of this.draft.fighters) {
+          if (f.team === prevName) {
+            f.team = nextName;
+          }
+        }
+        this.statusNotice = null;
+        this.renderActiveTab();
+        this.syncState();
+      });
+
+      const countPill = document.createElement('span');
+      countPill.className = 'wb-pill-count';
+      countPill.textContent = `${memberCount} top`;
+
+      const delBtn = this.makeIconBtn('trash', `${team.name} takımını sil`, () => {
+        if (this.teams.length <= 2) {
+          return;
+        }
+        const removed = this.teams.splice(i, 1)[0]!;
+        const fallback = this.teams[0]!;
+        for (const f of this.draft.fighters) {
+          if (f.team === removed.name) {
+            f.team = fallback.name;
+            f.accentColor = fallback.color;
+          }
+        }
+        this.renderActiveTab();
+        this.syncState();
+        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+      });
+      delBtn.disabled = this.teams.length <= 2;
+
+      row.append(colorInput, nameInput, countPill, delBtn);
+      teamListEl.append(row);
+    }
+
+    teamSec.append(teamHeader, teamActions, teamListEl);
+
+    // 2. Single-Row Fighters List + Progressive Detail
+    const fightersSec = document.createElement('div');
+    fightersSec.className = 'wb-section';
+
+    const header = document.createElement('div');
+    header.className = 'wb-label';
+    const countLabel = document.createElement('span');
+    countLabel.textContent = `Savaşçılar (${this.draft.fighters.length} / ${MAX_FIGHTERS})`;
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'wb-btn';
+    addBtn.disabled = this.draft.fighters.length >= MAX_FIGHTERS;
+    addBtn.append(createIcon('plus', 14), document.createTextNode('Top'));
+    addBtn.addEventListener('click', () => this.addFighter());
+
+    header.append(countLabel, addBtn);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'wb-fighter-list';
+
+    for (let idx = 0; idx < this.draft.fighters.length; idx += 1) {
+      const fighter = this.draft.fighters[idx]!;
+      const isExpanded = this.expandedFighterId === fighter.id;
+
+      const card = document.createElement('div');
+      card.className = 'wb-fighter-card';
+
+      const row = document.createElement('div');
+      row.className = 'wb-fighter-row';
+
+      const colorInput = document.createElement('input');
+      colorInput.type = 'color';
+      colorInput.className = 'wb-color';
+      colorInput.value = fighter.color;
+      colorInput.setAttribute('aria-label', `${fighter.label} rengi`);
+      colorInput.addEventListener('input', () => {
+        fighter.color = colorInput.value.toUpperCase();
+        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+      });
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'wb-input';
+      nameInput.value = fighter.label;
+      nameInput.maxLength = 18;
+      nameInput.setAttribute('aria-label', `${fighter.label} adı`);
+      nameInput.addEventListener('input', () => {
+        fighter.label = nameInput.value.slice(0, 18) || fighter.id;
+        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+      });
+
+      const weaponSelect = document.createElement('select');
+      weaponSelect.className = 'wb-select is-compact';
+      weaponSelect.setAttribute('aria-label', `${fighter.label} silahı`);
+      for (const weaponId of WEAPON_IDS) {
+        const opt = document.createElement('option');
+        opt.value = weaponId;
+        opt.textContent = WEAPON_SPECS[weaponId].name;
+        weaponSelect.append(opt);
+      }
+      weaponSelect.value = fighter.weaponId;
+      weaponSelect.addEventListener('change', () => {
+        fighter.weaponId = weaponSelect.value as WeaponId;
+      });
+
+      const teamSelect = document.createElement('select');
+      teamSelect.className = 'wb-select is-compact';
+      teamSelect.setAttribute('aria-label', `${fighter.label} takımı`);
+      for (const t of this.teams) {
+        const opt = document.createElement('option');
+        opt.value = t.name;
+        opt.textContent = t.name;
+        teamSelect.append(opt);
+      }
+      const currentTeam = fighter.team?.trim() || fighter.id;
+      if (!this.teams.some((t) => t.name === currentTeam)) {
+        const opt = document.createElement('option');
+        opt.value = currentTeam;
+        opt.textContent = currentTeam;
+        teamSelect.append(opt);
+      }
+      teamSelect.value = currentTeam;
+      teamSelect.addEventListener('change', () => {
+        const nextTeam = teamSelect.value;
+        fighter.team = nextTeam;
+        const matched = this.teams.find((t) => t.name === nextTeam);
+        if (matched) {
+          fighter.accentColor = matched.color;
+        }
+        this.renderActiveTab();
+        this.syncState();
+        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+      });
+
+      const detailBtn = this.makeIconBtn('chevronDown', `${fighter.label} detayları`, () => {
+        this.expandedFighterId = isExpanded ? null : fighter.id;
+        this.renderActiveTab();
+      });
+      detailBtn.setAttribute('aria-expanded', String(isExpanded));
+      detailBtn.setAttribute('aria-pressed', String(isExpanded));
+
+      const removeBtn = this.makeIconBtn('trash', `${fighter.label} topunu sil`, () => {
+        if (this.draft.fighters.length <= MIN_FIGHTERS) {
+          return;
+        }
+        const prevUrl = this.objectUrls.get(fighter.id);
+        if (prevUrl) {
+          URL.revokeObjectURL(prevUrl);
+          this.objectUrls.delete(fighter.id);
+        }
+        if (this.expandedFighterId === fighter.id) {
+          this.expandedFighterId = null;
+        }
+        this.draft.fighters.splice(idx, 1);
+        this.renderActiveTab();
+        this.syncState();
+      });
+      removeBtn.disabled = this.draft.fighters.length <= MIN_FIGHTERS;
+
+      row.append(colorInput, nameInput, weaponSelect, teamSelect, detailBtn, removeBtn);
+      card.append(row);
+
+      if (isExpanded) {
+        card.append(this.buildFighterDetail(fighter));
+      }
+
+      listEl.append(card);
+    }
+
+    fightersSec.append(header, listEl);
+    this.drawerBodyEl.append(teamSec, fightersSec);
+  }
+
+  private buildFighterDetail(fighter: FighterConfig): HTMLDivElement {
+    const detail = document.createElement('div');
+    detail.className = 'wb-fighter-detail';
+
+    const grid = document.createElement('div');
+    grid.className = 'wb-grid-2';
+
+    const hpField = this.makeNumberField(
+      'Max HP',
+      fighter.maxHp,
+      MIN_HP,
+      MAX_HP,
+      10,
+      (val) => {
+        fighter.maxHp = Math.round(val);
+      }
+    );
+
+    const scaleField = this.makeNumberField(
+      'Boyut (0.7× – 2.0×)',
+      fighter.radiusScale ?? 1,
+      MIN_RADIUS_SCALE,
+      MAX_RADIUS_SCALE,
+      0.1,
+      (val) => {
+        fighter.radiusScale = Number(val.toFixed(2));
+      }
+    );
+
+    grid.append(hpField, scaleField);
+
+    const hpStyleField = document.createElement('div');
+    hpStyleField.className = 'wb-field';
+    const hpStyleLbl = document.createElement('span');
+    hpStyleLbl.className = 'wb-field-label';
+    hpStyleLbl.textContent = 'HP Görünümü';
+    const hpSelect = document.createElement('select');
+    hpSelect.className = 'wb-select';
+    hpSelect.setAttribute('aria-label', `${fighter.label} HP stili`);
+    const hpOptions: Array<{ value: '' | HpDisplayMode; label: string }> = [
+      { value: '', label: 'Oto' },
+      { value: 'center', label: 'Orta' },
+      { value: 'badge', label: 'Rozet' },
+      { value: 'ring', label: 'Halka' }
+    ];
+    for (const optDef of hpOptions) {
+      const opt = document.createElement('option');
+      opt.value = optDef.value;
+      opt.textContent = optDef.label;
+      hpSelect.append(opt);
+    }
+    hpSelect.value = fighter.hpDisplay ?? '';
+    hpSelect.addEventListener('change', () => {
+      const val = hpSelect.value as '' | HpDisplayMode;
+      fighter.hpDisplay = val === '' ? undefined : val;
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+    hpStyleField.append(hpStyleLbl, hpSelect);
+
+    const avatarRow = document.createElement('div');
+    avatarRow.className = 'wb-row';
+
+    const fileLabel = document.createElement('label');
+    fileLabel.className = 'wb-file-label';
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) {
+        return;
+      }
+      const prevUrl = this.objectUrls.get(fighter.id);
+      if (prevUrl) {
+        URL.revokeObjectURL(prevUrl);
+      }
+      const nextUrl = URL.createObjectURL(file);
+      this.objectUrls.set(fighter.id, nextUrl);
+      fighter.avatarUrl = nextUrl;
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+    fileLabel.append(createIcon('upload', 14), document.createTextNode('Resim'), fileInput);
+
+    const sampleBtn = document.createElement('button');
+    sampleBtn.type = 'button';
+    sampleBtn.className = 'wb-btn';
+    sampleBtn.append(createIcon('spark', 14), document.createTextNode('Logo'));
+    sampleBtn.addEventListener('click', () => {
+      fighter.avatarUrl = createProceduralEmblemDataUrl(fighter.label, fighter.color);
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'wb-btn';
+    clearBtn.textContent = 'Temizle';
+    clearBtn.addEventListener('click', () => {
+      const prevUrl = this.objectUrls.get(fighter.id);
+      if (prevUrl) {
+        URL.revokeObjectURL(prevUrl);
+        this.objectUrls.delete(fighter.id);
+      }
+      fighter.avatarUrl = undefined;
+      fileInput.value = '';
+      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
+    });
+
+    avatarRow.append(fileLabel, sampleBtn, clearBtn);
+    detail.append(grid, hpStyleField, avatarRow);
+    return detail;
+  }
+
+  private renderRulesTab(): void {
+    // 1. Mod Adı + Yeni / Kopyala
     const identitySec = document.createElement('div');
     identitySec.className = 'wb-section';
-
     const identityLabel = document.createElement('div');
     identityLabel.className = 'wb-label';
-    const modeTag = this.draft.mode === 'custom' ? 'Özel Mod' : 'Hazır Şablon';
-    identityLabel.innerHTML = `<span>Senaryo Adı</span><span class="wb-pill-count">${modeTag}</span>`;
+    identityLabel.textContent = 'Mod Adı';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'wb-row';
 
     const nameInput = document.createElement('input');
     nameInput.type = 'text';
     nameInput.className = 'wb-input';
+    nameInput.style.flex = '1 1 120px';
     nameInput.maxLength = 32;
     nameInput.value = this.draft.name;
-    nameInput.setAttribute('aria-label', 'Senaryo adı');
+    nameInput.setAttribute('aria-label', 'Mod adı');
     nameInput.addEventListener('input', () => {
       this.draft.name = nameInput.value.slice(0, 32) || 'Özel Mod';
       if (this.draft.mode !== 'custom' && !this.isPresetId(this.draft.id)) {
@@ -436,13 +857,10 @@ export class WeaponBallControls {
       this.renderScenarioOptions();
     });
 
-    const quickRow = document.createElement('div');
-    quickRow.className = 'wb-row';
-
     const newBtn = document.createElement('button');
     newBtn.type = 'button';
     newBtn.className = 'wb-btn';
-    newBtn.append(createIcon('plus', 14), document.createTextNode('Yeni Özel Mod'));
+    newBtn.append(createIcon('plus', 14), document.createTextNode('Yeni'));
     newBtn.addEventListener('click', () => this.createFreshCustomDraft());
 
     const copyBtn = document.createElement('button');
@@ -451,141 +869,70 @@ export class WeaponBallControls {
     copyBtn.append(createIcon('copy', 14), document.createTextNode('Kopyala'));
     copyBtn.addEventListener('click', () => this.duplicateCurrentAsCustom());
 
-    const exportBtn = document.createElement('button');
-    exportBtn.type = 'button';
-    exportBtn.className = 'wb-btn';
-    exportBtn.append(createIcon('download', 14), document.createTextNode('JSON İndir'));
-    exportBtn.addEventListener('click', () => this.downloadDraftJson());
+    nameRow.append(nameInput, newBtn, copyBtn);
+    identitySec.append(identityLabel, nameRow);
 
-    const importLabel = document.createElement('label');
-    importLabel.className = 'wb-file-label';
-    const importInput = document.createElement('input');
-    importInput.type = 'file';
-    importInput.accept = 'application/json,.json';
-    importInput.addEventListener('change', () => {
-      const file = importInput.files?.[0];
-      if (!file) {
-        return;
-      }
-      void file.text().then((text) => {
-        const res = parseScenarioJson(text);
-        if (!res.ok) {
-          this.statusNotice = { kind: 'error', text: res.error };
-          this.syncState();
-          return;
-        }
-        this.draft = res.scenario;
-        this.syncTeamsFromDraft();
-        this.statusNotice = { kind: 'status', text: `"${res.scenario.name}" içe aktarıldı.` };
-        this.renderScenarioOptions();
-        this.renderActiveTab();
-        this.syncState();
-      });
-      importInput.value = '';
-    });
-    importLabel.append(createIcon('upload', 14), document.createTextNode('JSON Yükle'), importInput);
+    // 2. Silah Modu (Sabit / Kutu / Çark)
+    const weaponSec = document.createElement('div');
+    weaponSec.className = 'wb-section';
+    const weaponLbl = document.createElement('div');
+    weaponLbl.className = 'wb-label';
+    weaponLbl.textContent = 'Silah Modu';
 
-    quickRow.append(newBtn, copyBtn, exportBtn, importLabel);
-    identitySec.append(identityLabel, nameInput, quickRow);
-
-    // 2. Weapon Mode + Intro Wheel
-    const modeSection = document.createElement('div');
-    modeSection.className = 'wb-section';
-    const modeLabel = document.createElement('div');
-    modeLabel.className = 'wb-label';
-    modeLabel.textContent = 'Silah Modu ve Başlangıç Çarkı';
-
-    const modeRow = document.createElement('div');
-    modeRow.className = 'wb-row';
-    const modeSeg = document.createElement('div');
-    modeSeg.className = 'wb-seg';
+    const weaponSeg = document.createElement('div');
+    weaponSeg.className = 'wb-seg';
 
     const fixedBtn = document.createElement('button');
     fixedBtn.type = 'button';
     fixedBtn.className = 'wb-btn';
-    fixedBtn.textContent = 'Sabit (Fixed)';
-    fixedBtn.setAttribute('aria-pressed', String(this.draft.weaponMode === 'fixed'));
-    fixedBtn.addEventListener('click', () => this.setWeaponMode('fixed'));
-
-    const pickupBtn = document.createElement('button');
-    pickupBtn.type = 'button';
-    pickupBtn.className = 'wb-btn';
-    pickupBtn.textContent = 'Kutu (Pickup)';
-    pickupBtn.setAttribute('aria-pressed', String(this.draft.weaponMode === 'pickup'));
-    pickupBtn.addEventListener('click', () => this.setWeaponMode('pickup'));
-
-    modeSeg.append(fixedBtn, pickupBtn);
-
-    const wheelBtn = document.createElement('button');
-    wheelBtn.type = 'button';
-    wheelBtn.className = 'wb-btn';
-    wheelBtn.textContent = 'Intro Çarkı (2.5s)';
-    wheelBtn.setAttribute('aria-pressed', String(this.draft.introWheel));
-    wheelBtn.addEventListener('click', () => {
-      this.draft.introWheel = !this.draft.introWheel;
-      if (this.draft.introWheel) {
-        this.draft.weaponMode = 'fixed';
-      }
+    fixedBtn.textContent = 'Sabit';
+    fixedBtn.setAttribute(
+      'aria-pressed',
+      String(this.draft.weaponMode === 'fixed' && !this.draft.introWheel)
+    );
+    fixedBtn.addEventListener('click', () => {
+      this.draft.weaponMode = 'fixed';
+      this.draft.introWheel = false;
       this.renderActiveTab();
       this.syncState();
     });
 
-    modeRow.append(modeSeg, wheelBtn);
-    modeSection.append(modeLabel, modeRow);
-
-    // 3. Seed & Speed
-    const simSection = document.createElement('div');
-    simSection.className = 'wb-section';
-    const simLabel = document.createElement('div');
-    simLabel.className = 'wb-label';
-    simLabel.textContent = 'Seed & Simülasyon Hızı';
-
-    const simRow = document.createElement('div');
-    simRow.className = 'wb-row';
-
-    const seedInput = document.createElement('input');
-    seedInput.type = 'number';
-    seedInput.className = 'wb-input wb-mono';
-    seedInput.style.width = '104px';
-    seedInput.value = String(this.draft.seed);
-    seedInput.setAttribute('aria-label', 'Deterministik Seed');
-    seedInput.addEventListener('change', () => {
-      const val = Number(seedInput.value);
-      if (Number.isFinite(val)) {
-        this.draft.seed = Math.max(0, Math.floor(val));
-        seedInput.value = String(this.draft.seed);
-      }
+    const pickupBtn = document.createElement('button');
+    pickupBtn.type = 'button';
+    pickupBtn.className = 'wb-btn';
+    pickupBtn.textContent = 'Kutu';
+    pickupBtn.setAttribute('aria-pressed', String(this.draft.weaponMode === 'pickup'));
+    pickupBtn.addEventListener('click', () => {
+      this.draft.weaponMode = 'pickup';
+      this.draft.introWheel = false;
+      this.renderActiveTab();
+      this.syncState();
     });
 
-    const randomSeedBtn = this.makeIconBtn('dice', 'Rastgele Seed', () => {
-      this.draft.seed = (this.draft.seed * 1664525 + 1013904223) % 99999;
-      seedInput.value = String(this.draft.seed);
+    const wheelBtn = document.createElement('button');
+    wheelBtn.type = 'button';
+    wheelBtn.className = 'wb-btn';
+    wheelBtn.textContent = 'Çark';
+    wheelBtn.setAttribute(
+      'aria-pressed',
+      String(this.draft.weaponMode === 'fixed' && this.draft.introWheel)
+    );
+    wheelBtn.addEventListener('click', () => {
+      this.draft.weaponMode = 'fixed';
+      this.draft.introWheel = true;
+      this.renderActiveTab();
+      this.syncState();
     });
 
-    const speedSeg = document.createElement('div');
-    speedSeg.className = 'wb-seg';
-    for (const rate of [0.5, 1, 2]) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'wb-btn wb-mono';
-      btn.textContent = `${rate}×`;
-      btn.setAttribute('aria-pressed', String(this.speed === rate));
-      btn.addEventListener('click', () => {
-        this.callbacks.onSetSpeed(rate);
-      });
-      this.speedButtons.set(rate, btn);
-      speedSeg.append(btn);
-    }
+    weaponSeg.append(fixedBtn, pickupBtn, wheelBtn);
+    weaponSec.append(weaponLbl, weaponSeg);
 
-    simRow.append(seedInput, randomSeedBtn, speedSeg);
-    simSection.append(simLabel, simRow);
-
-    // 4. Arena Rules
-    const arenaSection = document.createElement('div');
-    arenaSection.className = 'wb-section';
-    const arenaLabel = document.createElement('div');
-    arenaLabel.className = 'wb-label';
-    arenaLabel.textContent = 'Arena ve Maç Kuralları';
+    // 3. Kurallar (Yerçekimi / Daralan Arena)
+    const rulesSec = document.createElement('div');
+    rulesSec.className = 'wb-section';
+    const rulesLbl = document.createElement('div');
+    rulesLbl.className = 'wb-label';
+    rulesLbl.textContent = 'Arena Kuralları';
 
     const toggleRow = document.createElement('div');
     toggleRow.className = 'wb-row';
@@ -616,10 +963,70 @@ export class WeaponBallControls {
     });
 
     toggleRow.append(gravityBtn, shrinkBtn);
+    rulesSec.append(rulesLbl, toggleRow);
+
+    // 4. Oyun Hızı
+    const speedSec = document.createElement('div');
+    speedSec.className = 'wb-section';
+    const speedLbl = document.createElement('div');
+    speedLbl.className = 'wb-label';
+    speedLbl.textContent = 'Oyun Hızı';
+
+    const speedSeg = document.createElement('div');
+    speedSeg.className = 'wb-seg';
+    for (const rate of [0.5, 1, 2]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wb-btn wb-mono';
+      btn.textContent = `${rate}×`;
+      btn.setAttribute('aria-pressed', String(this.speed === rate));
+      btn.addEventListener('click', () => {
+        this.callbacks.onSetSpeed(rate);
+      });
+      this.speedButtons.set(rate, btn);
+      speedSeg.append(btn);
+    }
+    speedSec.append(speedLbl, speedSeg);
+
+    // 5. Collapsible Gelişmiş Ayarlar
+    const advanced = document.createElement('details');
+    advanced.className = 'wb-advanced';
+    advanced.open = this.advancedOpen;
+    advanced.addEventListener('toggle', () => {
+      this.advancedOpen = advanced.open;
+    });
+
+    const summary = document.createElement('summary');
+    summary.append(document.createTextNode('Gelişmiş Ayarlar'), createIcon('chevronDown', 14));
+
+    const advBody = document.createElement('div');
+    advBody.className = 'wb-advanced-body';
+
+    const seedRow = document.createElement('div');
+    seedRow.className = 'wb-row';
+
+    const seedInput = document.createElement('input');
+    seedInput.type = 'number';
+    seedInput.className = 'wb-input wb-mono';
+    seedInput.style.flex = '1 1 100px';
+    seedInput.value = String(this.draft.seed);
+    seedInput.setAttribute('aria-label', 'Seed');
+    seedInput.addEventListener('change', () => {
+      const val = Number(seedInput.value);
+      if (Number.isFinite(val)) {
+        this.draft.seed = Math.max(0, Math.floor(val));
+        seedInput.value = String(this.draft.seed);
+      }
+    });
+
+    const randomSeedBtn = this.makeIconBtn('dice', 'Rastgele Seed', () => {
+      this.draft.seed = (this.draft.seed * 1664525 + 1013904223) % 99999;
+      seedInput.value = String(this.draft.seed);
+    });
+    seedRow.append(seedInput, randomSeedBtn);
 
     const arenaGrid = document.createElement('div');
     arenaGrid.className = 'wb-grid-2';
-
     arenaGrid.append(
       this.makeNumberField(
         'Başlangıç Boyutu (px)',
@@ -657,7 +1064,7 @@ export class WeaponBallControls {
         !this.draft.arena.shrinkArena
       ),
       this.makeNumberField(
-        'Maks. Süre (sn)',
+        'Süre Limiti (sn)',
         this.draft.maxDurationSec ?? 120,
         MIN_DURATION_SEC,
         MAX_DURATION_SEC,
@@ -668,410 +1075,49 @@ export class WeaponBallControls {
       )
     );
 
-    arenaSection.append(arenaLabel, toggleRow, arenaGrid);
-    this.drawerBodyEl.append(identitySec, modeSection, simSection, arenaSection);
-  }
+    const jsonRow = document.createElement('div');
+    jsonRow.className = 'wb-row';
 
-  private renderTeamsTab(): void {
-    // Quick Layout Presets
-    const layoutSec = document.createElement('div');
-    layoutSec.className = 'wb-section';
-    const layoutLabel = document.createElement('div');
-    layoutLabel.className = 'wb-label';
-    layoutLabel.textContent = 'Hızlı Takım Dağıtımı';
+    const exportBtn = document.createElement('button');
+    exportBtn.type = 'button';
+    exportBtn.className = 'wb-btn';
+    exportBtn.append(createIcon('download', 14), document.createTextNode('JSON İndir'));
+    exportBtn.addEventListener('click', () => this.downloadDraftJson());
 
-    const layoutRow = document.createElement('div');
-    layoutRow.className = 'wb-row';
-
-    const ffaBtn = document.createElement('button');
-    ffaBtn.type = 'button';
-    ffaBtn.className = 'wb-btn';
-    ffaBtn.textContent = 'Herkes Tek (FFA)';
-    ffaBtn.addEventListener('click', () => {
-      this.draft.fighters.forEach((f, idx) => {
-        f.team = `Solo ${idx + 1}`;
-        f.accentColor = undefined;
-      });
-      this.syncTeamsFromDraft();
-      this.renderActiveTab();
-      this.syncState();
-      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-    });
-
-    const split2Btn = document.createElement('button');
-    split2Btn.type = 'button';
-    split2Btn.className = 'wb-btn';
-    split2Btn.textContent = '2 Takıma Böl';
-    split2Btn.addEventListener('click', () => {
-      const half = Math.ceil(this.draft.fighters.length / 2);
-      this.draft.fighters.forEach((f, idx) => {
-        const isTeamA = idx < half;
-        f.team = isTeamA ? 'Team A' : 'Team B';
-        f.accentColor = isTeamA ? TEAM_PALETTE[0]! : TEAM_PALETTE[1]!;
-      });
-      this.syncTeamsFromDraft();
-      this.renderActiveTab();
-      this.syncState();
-      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-    });
-
-    const bossBtn = document.createElement('button');
-    bossBtn.type = 'button';
-    bossBtn.className = 'wb-btn';
-    bossBtn.textContent = 'Boss Raid';
-    bossBtn.addEventListener('click', () => {
-      const lastIdx = this.draft.fighters.length - 1;
-      this.draft.fighters.forEach((f, idx) => {
-        if (idx === lastIdx) {
-          f.team = 'Boss';
-          f.accentColor = TEAM_PALETTE[0]!;
-          f.maxHp = Math.max(400, f.maxHp);
-          f.radiusScale = 1.6;
-        } else {
-          f.team = 'Challengers';
-          f.accentColor = TEAM_PALETTE[1]!;
-          f.radiusScale = 1;
-        }
-      });
-      this.draft.mode = 'boss-raid';
-      this.syncTeamsFromDraft();
-      this.renderActiveTab();
-      this.syncState();
-      this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-    });
-
-    layoutRow.append(ffaBtn, split2Btn, bossBtn);
-    layoutSec.append(layoutLabel, layoutRow);
-
-    // Team Editor List
-    const listSec = document.createElement('div');
-    listSec.className = 'wb-section';
-    const listHeader = document.createElement('div');
-    listHeader.className = 'wb-label';
-    const listTitle = document.createElement('span');
-    listTitle.textContent = `Takımlar (${this.teams.length})`;
-
-    const addTeamBtn = document.createElement('button');
-    addTeamBtn.type = 'button';
-    addTeamBtn.className = 'wb-btn';
-    addTeamBtn.append(createIcon('plus', 14), document.createTextNode('Takım Ekle'));
-    addTeamBtn.addEventListener('click', () => this.addNewTeam());
-
-    listHeader.append(listTitle, addTeamBtn);
-
-    const listEl = document.createElement('div');
-    listEl.className = 'wb-fighter-list';
-
-    for (let i = 0; i < this.teams.length; i += 1) {
-      const team = this.teams[i]!;
-      const memberCount = this.draft.fighters.filter((f) => f.team === team.name).length;
-
-      const row = document.createElement('div');
-      row.className = 'wb-team-row';
-
-      const colorInput = document.createElement('input');
-      colorInput.type = 'color';
-      colorInput.className = 'wb-color';
-      colorInput.value = team.color;
-      colorInput.setAttribute('aria-label', `${team.name} takım rengi`);
-      colorInput.addEventListener('input', () => {
-        team.color = colorInput.value.toUpperCase();
-        for (const f of this.draft.fighters) {
-          if (f.team === team.name) {
-            f.accentColor = team.color;
-          }
-        }
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-
-      const nameInput = document.createElement('input');
-      nameInput.type = 'text';
-      nameInput.className = 'wb-input';
-      nameInput.style.flex = '1 1 110px';
-      nameInput.maxLength = 24;
-      nameInput.value = team.name;
-      nameInput.setAttribute('aria-label', `${team.name} takım adı`);
-      nameInput.addEventListener('change', () => {
-        const nextName = nameInput.value.trim().slice(0, 24);
-        const duplicate = this.teams.some((other, idx) => idx !== i && other.name === nextName);
-        if (!nextName || duplicate) {
-          nameInput.value = team.name;
-          if (duplicate) {
-            this.statusNotice = { kind: 'error', text: 'Bu takım adı zaten mevcut.' };
-            this.syncState();
-          }
-          return;
-        }
-        const prevName = team.name;
-        team.name = nextName;
-        for (const f of this.draft.fighters) {
-          if (f.team === prevName) {
-            f.team = nextName;
-          }
-        }
-        this.statusNotice = null;
-        this.syncState();
-      });
-
-      const countPill = document.createElement('span');
-      countPill.className = 'wb-pill-count';
-      countPill.textContent = `${memberCount} top`;
-
-      const delBtn = this.makeIconBtn('trash', `${team.name} takımını sil`, () => {
-        if (this.teams.length <= 2) {
-          return;
-        }
-        const removed = this.teams.splice(i, 1)[0]!;
-        const fallback = this.teams[0]!;
-        for (const f of this.draft.fighters) {
-          if (f.team === removed.name) {
-            f.team = fallback.name;
-            f.accentColor = fallback.color;
-          }
-        }
-        this.renderActiveTab();
-        this.syncState();
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-      delBtn.disabled = this.teams.length <= 2;
-
-      row.append(colorInput, nameInput, countPill, delBtn);
-      listEl.append(row);
-    }
-
-    listSec.append(listHeader, listEl);
-    this.drawerBodyEl.append(layoutSec, listSec);
-  }
-
-  private renderFightersTab(): void {
-    const fightersSec = document.createElement('div');
-    fightersSec.className = 'wb-section';
-
-    const header = document.createElement('div');
-    header.className = 'wb-label';
-    const countLabel = document.createElement('span');
-    countLabel.textContent = `Savaşçılar (${this.draft.fighters.length} / ${MAX_FIGHTERS})`;
-
-    const addBtn = document.createElement('button');
-    addBtn.type = 'button';
-    addBtn.className = 'wb-btn';
-    addBtn.disabled = this.draft.fighters.length >= MAX_FIGHTERS;
-    addBtn.append(createIcon('plus', 14), document.createTextNode('Top Ekle'));
-    addBtn.addEventListener('click', () => this.addFighter());
-
-    header.append(countLabel, addBtn);
-
-    const listEl = document.createElement('div');
-    listEl.className = 'wb-fighter-list';
-
-    for (let idx = 0; idx < this.draft.fighters.length; idx += 1) {
-      const fighter = this.draft.fighters[idx]!;
-      const card = document.createElement('div');
-      card.className = 'wb-fighter-card';
-
-      // Row 1: Color, Name, Weapon, Delete
-      const topRow = document.createElement('div');
-      topRow.className = 'wb-row';
-
-      const colorInput = document.createElement('input');
-      colorInput.type = 'color';
-      colorInput.className = 'wb-color';
-      colorInput.value = fighter.color;
-      colorInput.setAttribute('aria-label', `${fighter.label} rengi`);
-      colorInput.addEventListener('input', () => {
-        fighter.color = colorInput.value.toUpperCase();
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-
-      const nameInput = document.createElement('input');
-      nameInput.type = 'text';
-      nameInput.className = 'wb-input';
-      nameInput.style.flex = '1 1 96px';
-      nameInput.value = fighter.label;
-      nameInput.maxLength = 18;
-      nameInput.setAttribute('aria-label', `${fighter.label} adı`);
-      nameInput.addEventListener('input', () => {
-        fighter.label = nameInput.value.slice(0, 18) || fighter.id;
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-
-      const weaponSelect = document.createElement('select');
-      weaponSelect.className = 'wb-select';
-      weaponSelect.setAttribute('aria-label', `${fighter.label} silahı`);
-      for (const weaponId of WEAPON_IDS) {
-        const opt = document.createElement('option');
-        opt.value = weaponId;
-        opt.textContent = WEAPON_SPECS[weaponId].name;
-        weaponSelect.append(opt);
+    const importLabel = document.createElement('label');
+    importLabel.className = 'wb-file-label';
+    const importInput = document.createElement('input');
+    importInput.type = 'file';
+    importInput.accept = 'application/json,.json';
+    importInput.addEventListener('change', () => {
+      const file = importInput.files?.[0];
+      if (!file) {
+        return;
       }
-      weaponSelect.value = fighter.weaponId;
-      weaponSelect.addEventListener('change', () => {
-        fighter.weaponId = weaponSelect.value as WeaponId;
-      });
-
-      const removeBtn = this.makeIconBtn('trash', `${fighter.label} topunu sil`, () => {
-        if (this.draft.fighters.length <= MIN_FIGHTERS) {
+      void file.text().then((text) => {
+        const res = parseScenarioJson(text);
+        if (!res.ok) {
+          this.statusNotice = { kind: 'error', text: res.error };
+          this.syncState();
           return;
         }
-        const prevUrl = this.objectUrls.get(fighter.id);
-        if (prevUrl) {
-          URL.revokeObjectURL(prevUrl);
-          this.objectUrls.delete(fighter.id);
-        }
-        this.draft.fighters.splice(idx, 1);
+        this.draft = res.scenario;
+        this.expandedFighterId = null;
+        this.syncTeamsFromDraft();
+        this.statusNotice = { kind: 'status', text: `"${res.scenario.name}" yüklendi.` };
+        this.renderScenarioOptions();
         this.renderActiveTab();
         this.syncState();
       });
-      removeBtn.disabled = this.draft.fighters.length <= MIN_FIGHTERS;
+      importInput.value = '';
+    });
+    importLabel.append(createIcon('upload', 14), document.createTextNode('JSON Yükle'), importInput);
 
-      topRow.append(colorInput, nameInput, weaponSelect, removeBtn);
+    jsonRow.append(exportBtn, importLabel);
+    advBody.append(seedRow, arenaGrid, jsonRow);
+    advanced.append(summary, advBody);
 
-      // Row 2: Team, Max HP, Scale, HP Style
-      const statsRow = document.createElement('div');
-      statsRow.className = 'wb-grid-2';
-
-      const teamField = document.createElement('div');
-      teamField.className = 'wb-field';
-      const teamLbl = document.createElement('span');
-      teamLbl.className = 'wb-field-label';
-      teamLbl.textContent = 'Takım';
-      const teamSelect = document.createElement('select');
-      teamSelect.className = 'wb-select';
-      teamSelect.setAttribute('aria-label', `${fighter.label} takımı`);
-      for (const t of this.teams) {
-        const opt = document.createElement('option');
-        opt.value = t.name;
-        opt.textContent = t.name;
-        teamSelect.append(opt);
-      }
-      const currentTeam = fighter.team?.trim() || fighter.id;
-      if (!this.teams.some((t) => t.name === currentTeam)) {
-        const opt = document.createElement('option');
-        opt.value = currentTeam;
-        opt.textContent = currentTeam;
-        teamSelect.append(opt);
-      }
-      teamSelect.value = currentTeam;
-      teamSelect.addEventListener('change', () => {
-        const nextTeam = teamSelect.value;
-        fighter.team = nextTeam;
-        const matched = this.teams.find((t) => t.name === nextTeam);
-        if (matched) {
-          fighter.accentColor = matched.color;
-        }
-        this.syncState();
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-      teamField.append(teamLbl, teamSelect);
-
-      const hpField = this.makeNumberField(
-        'Max HP',
-        fighter.maxHp,
-        MIN_HP,
-        MAX_HP,
-        10,
-        (val) => {
-          fighter.maxHp = Math.round(val);
-        }
-      );
-
-      const scaleField = this.makeNumberField(
-        'Boyut (0.7× – 2.0×)',
-        fighter.radiusScale ?? 1,
-        MIN_RADIUS_SCALE,
-        MAX_RADIUS_SCALE,
-        0.1,
-        (val) => {
-          fighter.radiusScale = Number(val.toFixed(2));
-        }
-      );
-
-      const hpStyleField = document.createElement('div');
-      hpStyleField.className = 'wb-field';
-      const hpStyleLbl = document.createElement('span');
-      hpStyleLbl.className = 'wb-field-label';
-      hpStyleLbl.textContent = 'HP Görünümü';
-      const hpSelect = document.createElement('select');
-      hpSelect.className = 'wb-select';
-      hpSelect.setAttribute('aria-label', `${fighter.label} HP stili`);
-      const hpOptions: Array<{ value: '' | HpDisplayMode; label: string }> = [
-        { value: '', label: 'Oto' },
-        { value: 'center', label: 'Orta' },
-        { value: 'badge', label: 'Rozet' },
-        { value: 'ring', label: 'Halka' }
-      ];
-      for (const optDef of hpOptions) {
-        const opt = document.createElement('option');
-        opt.value = optDef.value;
-        opt.textContent = optDef.label;
-        hpSelect.append(opt);
-      }
-      hpSelect.value = fighter.hpDisplay ?? '';
-      hpSelect.addEventListener('change', () => {
-        const val = hpSelect.value as '' | HpDisplayMode;
-        fighter.hpDisplay = val === '' ? undefined : val;
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-      hpStyleField.append(hpStyleLbl, hpSelect);
-
-      statsRow.append(teamField, hpField, scaleField, hpStyleField);
-
-      // Row 3: Avatar
-      const avatarRow = document.createElement('div');
-      avatarRow.className = 'wb-row';
-
-      const fileLabel = document.createElement('label');
-      fileLabel.className = 'wb-file-label';
-      const fileInput = document.createElement('input');
-      fileInput.type = 'file';
-      fileInput.accept = 'image/*';
-      fileInput.addEventListener('change', () => {
-        const file = fileInput.files?.[0];
-        if (!file) {
-          return;
-        }
-        const prevUrl = this.objectUrls.get(fighter.id);
-        if (prevUrl) {
-          URL.revokeObjectURL(prevUrl);
-        }
-        const nextUrl = URL.createObjectURL(file);
-        this.objectUrls.set(fighter.id, nextUrl);
-        fighter.avatarUrl = nextUrl;
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-      fileLabel.append(createIcon('upload', 14), document.createTextNode('Resim Yükle'), fileInput);
-
-      const sampleBtn = document.createElement('button');
-      sampleBtn.type = 'button';
-      sampleBtn.className = 'wb-btn';
-      sampleBtn.append(createIcon('spark', 14), document.createTextNode('Örnek Logo'));
-      sampleBtn.addEventListener('click', () => {
-        fighter.avatarUrl = createProceduralEmblemDataUrl(fighter.label, fighter.color);
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-
-      const clearBtn = document.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'wb-btn';
-      clearBtn.textContent = 'Temizle';
-      clearBtn.addEventListener('click', () => {
-        const prevUrl = this.objectUrls.get(fighter.id);
-        if (prevUrl) {
-          URL.revokeObjectURL(prevUrl);
-          this.objectUrls.delete(fighter.id);
-        }
-        fighter.avatarUrl = undefined;
-        fileInput.value = '';
-        this.callbacks.onLiveVisualUpdate(this.draft.fighters.map((f) => ({ ...f })));
-      });
-
-      avatarRow.append(fileLabel, sampleBtn, clearBtn);
-      card.append(topRow, statsRow, avatarRow);
-      listEl.append(card);
-    }
-
-    fightersSec.append(header, listEl);
-    this.drawerBodyEl.append(fightersSec);
+    this.drawerBodyEl.append(identitySec, weaponSec, rulesSec, speedSec, advanced);
   }
 
   private addNewTeam(): void {
@@ -1107,7 +1153,6 @@ export class WeaponBallControls {
     const weaponId = ARMED_WEAPON_IDS[index % ARMED_WEAPON_IDS.length]!;
     const color = FIGHTER_PALETTE[index % FIGHTER_PALETTE.length]!;
 
-    // Pick team with fewest fighters for quick balanced teams
     let targetTeam = this.teams[0] ?? { name: 'Team A', color: TEAM_PALETTE[0]! };
     let minMembers = Infinity;
     for (const t of this.teams) {
@@ -1195,6 +1240,7 @@ export class WeaponBallControls {
         }
       ]
     };
+    this.expandedFighterId = null;
     this.syncTeamsFromDraft();
     this.statusNotice = { kind: 'status', text: 'Yeni özel taslak oluşturuldu.' };
     this.renderScenarioOptions();
@@ -1208,8 +1254,9 @@ export class WeaponBallControls {
     cloned.mode = 'custom';
     cloned.name = `${this.draft.name} (Kopya)`.slice(0, 32);
     this.draft = cloned;
+    this.expandedFighterId = null;
     this.syncTeamsFromDraft();
-    this.statusNotice = { kind: 'status', text: 'Kopya özel taslak oluşturuldu.' };
+    this.statusNotice = { kind: 'status', text: 'Kopya taslak oluşturuldu.' };
     this.renderScenarioOptions();
     this.renderActiveTab();
     this.syncState();
@@ -1263,15 +1310,6 @@ export class WeaponBallControls {
     return wrap;
   }
 
-  private setWeaponMode(mode: WeaponMode): void {
-    this.draft.weaponMode = mode;
-    if (mode === 'pickup') {
-      this.draft.introWheel = false;
-    }
-    this.renderActiveTab();
-    this.syncState();
-  }
-
   private toggleDrawer(force?: boolean): void {
     this.drawerOpen = force ?? !this.drawerOpen;
     this.syncState();
@@ -1284,10 +1322,8 @@ export class WeaponBallControls {
     for (const [tabId, btn] of this.tabButtons) {
       const selected = this.activeTab === tabId;
       btn.setAttribute('aria-selected', String(selected));
-      if (tabId === 'teams') {
-        btn.textContent = `Takımlar (${this.teams.length})`;
-      } else if (tabId === 'fighters') {
-        btn.textContent = `Savaşçılar (${this.draft.fighters.length}/${MAX_FIGHTERS})`;
+      if (tabId === 'roster') {
+        btn.textContent = `Kadro & Takımlar (${this.draft.fighters.length})`;
       }
     }
 
@@ -1321,9 +1357,15 @@ export class WeaponBallControls {
       this.feedbackEl.textContent = '';
     }
 
-    this.applyBtn.disabled = !validation.ok;
-    this.saveBtn.disabled = !validation.ok;
+    const isCustom = this.isCustomDraft();
     const isSaved = this.isSavedCustomId(this.draft.id);
+
+    this.primaryBtn.textContent = isCustom ? 'Kaydet & Başlat' : 'Başlat';
+    this.primaryBtn.disabled = !validation.ok;
+
+    this.secondarySaveBtn.hidden = isCustom;
+    this.secondarySaveBtn.disabled = !validation.ok;
+
     this.deleteBtn.hidden = !isSaved;
     this.deleteBtn.disabled = !isSaved;
   }
