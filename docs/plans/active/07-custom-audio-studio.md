@@ -170,7 +170,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Implement `packages/audio/src/onset.ts` (`mixDownToMono`, iterative Radix-2 FFT + Hann `computeSpectralFlux`, `findNearestZeroCrossing`, `detectOnsets` with adaptive moving-average thresholding, trim windowing, and ambient fallback grid, plus `buildWaveformPeaks`) and `packages/audio/tests/onset.test.ts` covering synthetic multi-pulse signal onset detection, sensitivity ordering, trim window filtering, zero-crossing snapping, drone fallback, and peak normalization.
   - Proof: `npm run typecheck; if ($LASTEXITCODE -eq 0) { npm test -- packages/audio }`
 
-- [ ] **Commit 2:** `feat(audio): add custom audio slicer, decoder, and IndexedDB track store`
+- [x] **Commit 2:** `feat(audio): add custom audio slicer, decoder, and IndexedDB track store`
   - Work: Add `getContext()` and `getMasterOutputNode()` to `packages/audio/src/synth.ts`; create `packages/audio/src/decode.ts`, `packages/audio/src/slicer.ts` (`CustomAudioPlayer` with `onset` & `flow` engines, `5 ms`/`35 ms` envelopes, `<= 2` voice cap, headless safety), and `packages/audio/src/trackStore.ts` (`createIndexedDbTrackStore`, `createMemoryTrackStore`); export all from `packages/audio/src/index.ts`; create `packages/audio/tests/slicer-store.test.ts` covering `decodeAudioArrayBuffer` copy safety & error handling, `CustomAudioPlayer` `onset`/`flow`/choke/mute/headless behavior, and `TrackStore` CRUD + max-track cap.
   - Proof: `npm run typecheck; if ($LASTEXITCODE -eq 0) { npm test -- packages/audio }`
 

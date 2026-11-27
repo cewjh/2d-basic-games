@@ -70,6 +70,27 @@ export class ProceduralAudio {
     return this.muted;
   }
 
+  /**
+   * Returns the shared AudioContext (initializing/resuming it lazily in browser environments).
+   */
+  getContext(): AudioContext | null {
+    if (!this.ctx && !this.unlock()) {
+      return null;
+    }
+    return this.ctx;
+  }
+
+  /**
+   * Returns the shared master DynamicsCompressorNode output so custom audio shares clipping protection.
+   */
+  getMasterOutputNode(): AudioNode | null {
+    const ctx = this.getContext();
+    if (!ctx) {
+      return null;
+    }
+    return this.getMasterOutput(ctx);
+  }
+
   playBounce(intensity = 0.6): void {
     const amp = 0.14 * clampIntensity(intensity);
     this.playTone('sine', 240, 120, 0.08, amp);
