@@ -613,6 +613,90 @@
         font-variant-numeric: tabular-nums;
       }
 
+      .re-audio-strip {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .re-audio-select {
+        flex: 1 1 130px;
+        min-width: 0;
+      }
+
+      .re-audio-upload {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        transition: background-color var(--dur-fast) var(--ease-snappy),
+          border-color var(--dur-fast) var(--ease-snappy);
+      }
+
+      .re-audio-upload:hover {
+        background-color: var(--bg-hover);
+        border-color: var(--border-strong);
+      }
+
+      .re-audio-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding: var(--space-2);
+        background-color: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        min-width: 0;
+      }
+
+      .re-audio-card[hidden],
+      .re-audio-meta[hidden] {
+        display: none;
+      }
+
+      .re-audio-wave-wrap {
+        width: 100%;
+        height: 54px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+        overflow: hidden;
+      }
+
+      .re-audio-wave {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .re-audio-slider-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-1);
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .re-audio-slider-val {
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+
+      .re-audio-param-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--space-2);
+        align-items: end;
+      }
+
+      .re-range:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm);
+      }
+
       @media (pointer: coarse) {
         :root {
           --control-height: 40px;
@@ -623,7 +707,8 @@
         .re-btn,
         .re-select,
         .re-tab,
-        .re-drawer {
+        .re-drawer,
+        .re-audio-upload {
           transition: none;
         }
       }

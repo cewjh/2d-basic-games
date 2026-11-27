@@ -1,5 +1,10 @@
-import type { NoteTimbre } from '@games/audio';
+import type {
+  CustomAudioTrackConfig,
+  NoteTimbre,
+  StoredAudioTrackMeta
+} from '@games/audio';
 import type { HpDisplayMode } from '@games/core';
+import { AudioStudioPanel, type AudioStudioNotice } from './audioStudio';
 import { MELODIES, MELODY_IDS, TIMBRE_LABELS } from '../audio/melodies';
 import { createProceduralEmblemDataUrl } from '../render/assets';
 import { THEME_PALETTES } from '../render/themes';
@@ -167,6 +172,11 @@ export interface ControlsCallbacks {
   onLiveVisualUpdate: (racers: RacerConfig[], themeId: ThemeId) => void;
   onSaveCustomScenario: (scenario: ScenarioConfig) => void;
   onDeleteCustomScenario: (scenarioId: string) => void;
+  onSelectCustomAudio?: (trackId: string | undefined) => void;
+  onUploadCustomAudio?: (file: File) => void;
+  onUpdateCustomAudioConfig?: (trackId: string, config: CustomAudioTrackConfig) => void;
+  onPreviewCustomAudio?: (trackId: string) => void;
+  onDeleteCustomAudio?: (trackId: string) => void;
 }
 
 export class RingEscapeControls {
@@ -200,6 +210,7 @@ export class RingEscapeControls {
   private primaryBtn!: HTMLButtonElement;
   private secondarySaveBtn!: HTMLButtonElement;
   private deleteBtn!: HTMLButtonElement;
+  private readonly audioStudio: AudioStudioPanel;
 
   constructor(
     root: HTMLElement,
@@ -213,6 +224,26 @@ export class RingEscapeControls {
     this.customScenarios = customScenarios;
     this.callbacks = callbacks;
     this.draft = cloneScenario(initialScenario);
+
+    this.audioStudio = new AudioStudioPanel({
+      onSelectTrack: (trackId) => {
+        this.draft.customAudioId = trackId;
+        this.callbacks.onSelectCustomAudio?.(trackId);
+      },
+      onUploadFile: (file) => {
+        this.callbacks.onUploadCustomAudio?.(file);
+      },
+      onUpdateConfig: (trackId, config) => {
+        this.callbacks.onUpdateCustomAudioConfig?.(trackId, config);
+      },
+      onPreviewTrack: (trackId) => {
+        this.callbacks.onPreviewCustomAudio?.(trackId);
+      },
+      onDeleteTrack: (trackId) => {
+        this.callbacks.onDeleteCustomAudio?.(trackId);
+      }
+    });
+    this.audioStudio.setSelectedTrackId(this.draft.customAudioId);
 
     this.keydownHandler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -242,9 +273,25 @@ export class RingEscapeControls {
   setScenario(scenario: ScenarioConfig): void {
     this.draft = cloneScenario(scenario);
     this.expandedRacerId = null;
+    this.audioStudio.setSelectedTrackId(this.draft.customAudioId);
     this.renderScenarioOptions();
     this.renderActiveTab();
     this.syncState();
+  }
+
+  setAudioTracks(tracks: readonly StoredAudioTrackMeta[], selectedTrackId?: string): void {
+    if (selectedTrackId !== undefined) {
+      this.draft.customAudioId = selectedTrackId || undefined;
+    }
+    this.audioStudio.setTracks(tracks, selectedTrackId ?? this.draft.customAudioId);
+  }
+
+  setAudioBusy(busy: boolean, statusText = ''): void {
+    this.audioStudio.setBusy(busy, statusText);
+  }
+
+  setAudioNotice(notice: AudioStudioNotice | null): void {
+    this.audioStudio.setNotice(notice);
   }
 
   setCustomScenarios(customScenarios: readonly ScenarioConfig[]): void {
@@ -270,6 +317,7 @@ export class RingEscapeControls {
 
   dispose(): void {
     window.removeEventListener('keydown', this.keydownHandler);
+    this.audioStudio.dispose();
     for (const url of this.objectUrls.values()) {
       URL.revokeObjectURL(url);
     }
@@ -716,7 +764,10 @@ export class RingEscapeControls {
     });
 
     rosterSec.append(rosterHeader, listEl);
-    this.drawerBodyEl.append(modeSec, ruleSec, audioThemeGrid, rosterSec);
+    this.drawerBodyEl.append(modeSec, ruleSec, audioThemeGrid, this.audioStudio.element, rosterSec);
+    if (this.drawerOpen) {
+      requestAnimationFrame(() => this.audioStudio.redrawWaveform());
+    }
   }
 
   private buildRacerDetail(racer: RacerConfig, sizePill: HTMLElement): HTMLDivElement {
@@ -1294,6 +1345,9 @@ export class RingEscapeControls {
   private toggleDrawer(force?: boolean): void {
     this.drawerOpen = force ?? !this.drawerOpen;
     this.syncState();
+    if (this.drawerOpen) {
+      requestAnimationFrame(() => this.audioStudio.redrawWaveform());
+    }
   }
 
   private syncState(): void {
