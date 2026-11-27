@@ -138,140 +138,127 @@ export class WeaponBallRenderer {
   ): void {
     const padX = 44;
     const cardW = LOGICAL_WIDTH - padX * 2;
-    drawRoundedRect(ctx, padX, 34, cardW, 298, 22);
+    drawRoundedRect(ctx, padX, 64, cardW, 196, 20);
     ctx.fillStyle = '#14161B';
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#2E3342';
+    ctx.strokeStyle = '#262B36';
     ctx.stroke();
 
-    // Scenario Title & Badges
+    // Row 1: Title (+ optional KUTU badge) & Timer
+    const titleX = padX + 28;
+    const titleMaxW = cardW - 260;
+    const titleText = state.scenario.name.toUpperCase();
     ctx.fillStyle = '#F3F4F6';
-    ctx.font = "700 44px 'Chakra Petch', sans-serif";
+    ctx.font = "700 40px 'Chakra Petch', sans-serif";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(state.scenario.name.toUpperCase(), padX + 28, 60, cardW - 250);
+    ctx.fillText(titleText, titleX, 90, titleMaxW);
 
-    // Timer (right aligned, tabular)
-    ctx.textAlign = 'right';
-    ctx.font = "700 46px 'JetBrains Mono', monospace";
-    ctx.fillStyle = state.phase === 'finished' ? '#10B981' : '#F3F4F6';
-    ctx.fillText(formatTimer(state.fightElapsedSec), padX + cardW - 28, 56);
-
-    // Pills row
-    const pills: Array<{ text: string; bg: string; border: string; fg: string }> = [
-      {
-        text: state.scenario.weaponMode === 'pickup' ? 'PICKUP MODE' : 'FIXED LOADOUT',
-        bg: 'rgba(245, 158, 11, 0.14)',
-        border: '#F59E0B',
-        fg: '#F59E0B'
+    if (state.scenario.weaponMode === 'pickup') {
+      const measuredTitleW = Math.min(titleMaxW, ctx.measureText(titleText).width);
+      if (measuredTitleW + 92 <= titleMaxW) {
+        const pillX = titleX + measuredTitleW + 14;
+        const pillY = 95;
+        drawRoundedRect(ctx, pillX, pillY, 72, 30, 8);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#F59E0B';
+        ctx.stroke();
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = "700 16px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('KUTU', pillX + 36, pillY + 16);
       }
-    ];
-    if (state.scenario.mode === 'custom') {
-      pills.push({
-        text: 'CUSTOM',
-        bg: 'rgba(6, 182, 212, 0.14)',
-        border: '#06B6D4',
-        fg: '#06B6D4'
-      });
-    }
-    if (state.scenario.introWheel) {
-      pills.push({
-        text: 'INTRO WHEEL',
-        bg: 'rgba(255, 77, 46, 0.14)',
-        border: '#FF4D2E',
-        fg: '#FF4D2E'
-      });
-    }
-    if (state.arena.shrinkArena) {
-      pills.push({
-        text: `ARENA ${Math.round(state.arena.size)}px`,
-        bg: 'rgba(16, 185, 129, 0.14)',
-        border: '#10B981',
-        fg: '#10B981'
-      });
     }
 
-    let pillX = padX + 28;
-    const pillY = 122;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = "700 20px 'JetBrains Mono', monospace";
-    for (const pill of pills) {
-      const textW = ctx.measureText(pill.text).width;
-      const pw = textW + 26;
-      drawRoundedRect(ctx, pillX, pillY, pw, 36, 10);
-      ctx.fillStyle = pill.bg;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = pill.border;
-      ctx.stroke();
-      ctx.fillStyle = pill.fg;
-      ctx.fillText(pill.text, pillX + 13, pillY + 19);
-      pillX += pw + 10;
-    }
-
-    // Alive counter & Seed
-    const aliveCount = state.fighters.filter((f) => f.alive).length;
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#A4ACB9';
-    ctx.font = "600 22px 'JetBrains Mono', monospace";
-    ctx.fillText(
-      `ALIVE ${aliveCount}/${state.fighters.length}  ·  SEED #${state.scenario.seed}`,
-      padX + cardW - 28,
-      140
-    );
+    ctx.textBaseline = 'top';
+    ctx.font = "700 42px 'JetBrains Mono', monospace";
+    ctx.fillStyle = state.phase === 'finished' ? '#10B981' : '#F3F4F6';
+    ctx.fillText(formatTimer(state.fightElapsedSec), padX + cardW - 28, 88);
 
-    // Combined HP balance bar across teams/fighters
     const barX = padX + 28;
-    const barY = 192;
     const barW = cardW - 56;
-    const barH = 34;
+    const aliveCount = state.fighters.filter((f) => f.alive).length;
 
-    drawRoundedRect(ctx, barX, barY, barW, barH, 10);
+    // Row 2: Legible team scores or clean status line
+    const teamHp = new Map<string, number>();
+    if (teamBattle) {
+      for (const team of teamColors.keys()) {
+        teamHp.set(team, 0);
+      }
+      for (const f of state.fighters) {
+        teamHp.set(f.team, (teamHp.get(f.team) ?? 0) + Math.max(0, f.hp));
+      }
+    }
+
+    if (teamBattle && teamHp.size <= 4) {
+      const entries = [...teamHp.entries()];
+      const slotW = barW / Math.max(1, entries.length);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = "700 21px 'JetBrains Mono', monospace";
+      for (let i = 0; i < entries.length; i += 1) {
+        const [team, hpSum] = entries[i]!;
+        const slotX = barX + i * slotW;
+        const teamColor = teamColors.get(team) ?? '#FF4D2E';
+        ctx.fillStyle = teamColor;
+        ctx.beginPath();
+        ctx.arc(slotX + 8, 158, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = hpSum > 0 ? '#F3F4F6' : '#7A8294';
+        ctx.fillText(`${team} ${Math.ceil(hpSum)}`, slotX + 22, 159, slotW - 28);
+      }
+    } else {
+      const winnerText =
+        state.summary?.winnerLabel === 'Draw'
+          ? 'Berabere'
+          : (state.summary?.winnerLabel ?? 'Berabere');
+      const statusText =
+        state.phase === 'intro_wheel'
+          ? 'Silah çarkı…'
+          : state.phase === 'countdown'
+            ? 'Başlıyor…'
+            : state.phase === 'fighting'
+              ? `Kalan ${aliveCount}/${state.fighters.length}`
+              : `Kazanan: ${winnerText}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillStyle = '#A4ACB9';
+      ctx.fillText(statusText, barX, 158, barW);
+    }
+
+    // Row 3: Clean HP balance bar
+    const barY = 192;
+    const barH = 26;
+
+    drawRoundedRect(ctx, barX, barY, barW, barH, 8);
     ctx.fillStyle = '#1B1E26';
     ctx.fill();
 
     const totalAliveHp = state.fighters.reduce((sum, f) => sum + Math.max(0, f.hp), 0);
     if (totalAliveHp > 0) {
       ctx.save();
-      drawRoundedRect(ctx, barX, barY, barW, barH, 10);
+      drawRoundedRect(ctx, barX, barY, barW, barH, 8);
       ctx.clip();
 
       if (teamBattle) {
-        const teamHp = new Map<string, number>();
-        for (const f of state.fighters) {
-          if (f.hp <= 0) {
-            continue;
-          }
-          teamHp.set(f.team, (teamHp.get(f.team) ?? 0) + f.hp);
-        }
-        const teamEntries = [...teamHp.entries()];
+        const aliveTeams = [...teamHp.entries()].filter(([, hp]) => hp > 0);
         let cursorX = barX;
-        for (let i = 0; i < teamEntries.length; i += 1) {
-          const [team, hpSum] = teamEntries[i]!;
+        for (let i = 0; i < aliveTeams.length; i += 1) {
+          const [team, hpSum] = aliveTeams[i]!;
           const segW = (hpSum / totalAliveHp) * barW;
-          const teamColor = teamColors.get(team) ?? '#FF4D2E';
-          ctx.fillStyle = teamColor;
+          ctx.fillStyle = teamColors.get(team) ?? '#FF4D2E';
           ctx.fillRect(cursorX, barY, segW + 1, barH);
-
           if (i > 0) {
             ctx.fillStyle = '#0D0E11';
             ctx.fillRect(cursorX - 1, barY, 2, barH);
           }
-
-          if (teamEntries.length <= 4 && segW >= 110) {
-            const label = `${team} ${Math.ceil(hpSum)}`;
-            ctx.font = "700 16px 'JetBrains Mono', monospace";
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = 'rgba(13, 14, 17, 0.85)';
-            ctx.strokeText(label, cursorX + segW * 0.5, barY + barH * 0.5 + 1, segW - 14);
-            ctx.fillStyle = '#F3F4F6';
-            ctx.fillText(label, cursorX + segW * 0.5, barY + barH * 0.5 + 1, segW - 14);
-          }
-
           cursorX += segW;
         }
       } else {
@@ -290,30 +277,10 @@ export class WeaponBallRenderer {
       ctx.restore();
     }
 
-    drawRoundedRect(ctx, barX, barY, barW, barH, 10);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#2E3342';
+    drawRoundedRect(ctx, barX, barY, barW, barH, 8);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#262B36';
     ctx.stroke();
-
-    // Sub-status line
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = "600 24px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillStyle = '#A4ACB9';
-    const phaseLabel =
-      state.phase === 'intro_wheel'
-        ? 'Silah çarkı dönüyor...'
-        : state.phase === 'countdown'
-          ? 'Dövüş başlamak üzere'
-          : state.phase === 'fighting'
-            ? `${state.scenario.arena.gravityEnabled ? 'Gravity ON' : 'Zero-G Arena'} · Lead Changes: ${state.leadChanges}`
-            : `Kazanan: ${state.summary?.winnerLabel ?? 'Berabere'}`;
-    ctx.fillText(phaseLabel, barX, 278);
-
-    ctx.textAlign = 'right';
-    ctx.font = "600 22px 'JetBrains Mono', monospace";
-    ctx.fillStyle = '#7A8294';
-    ctx.fillText('120 Hz DETERMINISTIC', padX + cardW - 28, 278);
   }
 
   private drawArena(ctx: CanvasRenderingContext2D, state: SimState): void {
@@ -946,19 +913,16 @@ export class WeaponBallRenderer {
     ctx.font = "700 22px 'JetBrains Mono', monospace";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('MATCH COMPLETE', cx, cy - 96);
+    ctx.fillText('MAÇ BİTTİ', cx, cy - 96);
 
+    const winnerDisplay = summary.winnerLabel === 'Draw' ? 'BERABERE' : summary.winnerLabel.toUpperCase();
     ctx.fillStyle = '#F3F4F6';
     ctx.font = "700 48px 'Chakra Petch', sans-serif";
-    ctx.fillText(summary.winnerLabel.toUpperCase(), cx, cy - 52);
+    ctx.fillText(winnerDisplay, cx, cy - 52, 460);
 
     ctx.fillStyle = '#A4ACB9';
     ctx.font = "600 24px 'JetBrains Mono', monospace";
-    ctx.fillText(
-      `SÜRE ${summary.durationSec.toFixed(1)}s  ·  LEAD CHANGES ${summary.leadChanges}`,
-      cx,
-      cy + 20
-    );
+    ctx.fillText(`SÜRE ${summary.durationSec.toFixed(1)}s`, cx, cy + 20);
 
     const topDealer = Object.values(summary.statsPerFighter).sort(
       (a, b) => b.damageDealt - a.damageDealt
@@ -967,9 +931,10 @@ export class WeaponBallRenderer {
       ctx.fillStyle = '#F59E0B';
       ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(
-        `En Yüksek Hasar: ${topDealer.label} (${topDealer.damageDealt} DMG · ${topDealer.parries} Parry)`,
+        `En Yüksek Hasar: ${topDealer.label} (${topDealer.damageDealt} Hasar · ${topDealer.parries} Blok)`,
         cx,
-        cy + 66
+        cy + 66,
+        460
       );
     }
 
@@ -1016,8 +981,8 @@ export class WeaponBallRenderer {
       drawRoundedRect(ctx, x, y, cardW, cardH, 14);
       ctx.fillStyle = f.alive ? '#14161B' : 'rgba(20, 22, 27, 0.55)';
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = f.alive ? f.color : '#2E3342';
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = f.alive ? '#262B36' : '#1B1E26';
       ctx.stroke();
 
       if (!f.alive) {
@@ -1029,7 +994,7 @@ export class WeaponBallRenderer {
         drawRoundedRect(ctx, x, y, cardW, cardH, 14);
         ctx.clip();
         ctx.fillStyle = teamColor;
-        ctx.fillRect(x, y, 6, cardH);
+        ctx.fillRect(x, y, 5, cardH);
         ctx.restore();
       }
 
@@ -1068,10 +1033,12 @@ export class WeaponBallRenderer {
       }
 
       const maxDetailW = Math.max(40, cardW - textStartX - (teamBattle ? teamTagW + 24 : 18));
+      const sameAsWeapon = f.label.trim().toLowerCase() === weaponSpec.name.toLowerCase();
+      const detailText = sameAsWeapon ? scaleDetail : `${weaponSpec.name} · ${scaleDetail}`;
       ctx.textAlign = 'left';
-      ctx.fillStyle = weaponSpec.color;
+      ctx.fillStyle = '#A4ACB9';
       ctx.font = `600 ${detailFontSize}px 'JetBrains Mono', monospace`;
-      ctx.fillText(`${weaponSpec.name} · ${scaleDetail}`, x + textStartX, y + cardH * 0.62, maxDetailW);
+      ctx.fillText(detailText, x + textStartX, y + cardH * 0.62, maxDetailW);
 
       // Mini HP bar
       const barX = x + 16;
@@ -1095,21 +1062,21 @@ export class WeaponBallRenderer {
     const id: WeaponId = fighter.weaponId;
     switch (id) {
       case 'sword':
-        return `${getEffectiveDamage(fighter).toFixed(0)} DMG`;
+        return `${getEffectiveDamage(fighter).toFixed(0)} Hasar`;
       case 'dagger':
-        return `${getEffectiveSpinSpeed(fighter).toFixed(1)} r/s`;
+        return `${getEffectiveSpinSpeed(fighter).toFixed(1)} hız`;
       case 'spear':
         return `${Math.round(getEffectiveReach(fighter))}px`;
       case 'shield':
         return `${Math.round((getEffectiveArcWidth(fighter) * 180) / Math.PI)}°`;
       case 'scythe':
-        return `+${fighter.scaling.poisonStackBonus} PSN`;
+        return `+${fighter.scaling.poisonStackBonus} Zehir`;
       case 'bow':
-        return `${getEffectiveVolleyCount(fighter)}x ARW`;
+        return `${getEffectiveVolleyCount(fighter)} Ok`;
       case 'staff':
-        return `${Math.round(getEffectiveBlastRadius(fighter))}px AoE`;
+        return `${Math.round(getEffectiveBlastRadius(fighter))}px Alan`;
       case 'unarmed':
-        return `+${Math.round(fighter.scaling.maxSpeedBonus)} SPD`;
+        return `+${Math.round(fighter.scaling.maxSpeedBonus)} Hız`;
     }
   }
 }

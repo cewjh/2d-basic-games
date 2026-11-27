@@ -42,7 +42,7 @@
   - `games/weapon-ball/game.manifest.json`: Simplify description to `"Silahlı top arenası — 8 silah, takım savaşı ve özel modlar."`.
   - **Proof:** `npm run typecheck && npm test && npm run validate:manifests`
 
-- [ ] **Commit 2:** `refactor(weapon-ball): simplify canvas HUD, team score bar, and fighter cards`
+- [x] **Commit 2:** `refactor(weapon-ball): simplify canvas HUD, team score bar, and fighter cards`
   - `games/weapon-ball/src/render/renderer.ts`:
     - `drawTopHud`: Compact card (`y = 64..260`, height `196px`) showing Scenario Name + optional `KUTU` pill + Timer on row 1, legible team scores above the bar (`● Team A 300` — `● Team B 296` for `<= 4` teams) on row 2, and clean `22px` HP balance bar on row 3. Remove `120 Hz DETERMINISTIC`, `SEED #...`, `Lead Changes`, `Zero-G Arena`, `FIXED LOADOUT`, `CUSTOM`, and `ALIVE`.
     - `drawBottomStats`: Neutral card borders (`#262B36`) with color reserved for team left strip, ball swatch, and mini HP bar; avoid repeating weapon name when `f.label === weaponSpec.name`.
