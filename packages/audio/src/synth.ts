@@ -20,6 +20,13 @@ function clampIntensity(intensity: number): number {
   return Math.max(0.1, Math.min(1.5, intensity));
 }
 
+function clampPitchScale(pitchScale: number): number {
+  if (!Number.isFinite(pitchScale)) {
+    return 1;
+  }
+  return Math.max(0.5, Math.min(2.8, pitchScale));
+}
+
 /**
  * Procedural Web Audio synthesizer with click-free exponential envelopes and safe headless fallback.
  */
@@ -88,6 +95,19 @@ export class ProceduralAudio {
     notes.forEach((freq, idx) => {
       this.playTone('triangle', freq, freq * 1.02, 0.18, 0.16, idx * 0.08);
     });
+  }
+
+  playBlockHit(pitchScale = 1.0, intensity = 0.7): void {
+    const pitch = clampPitchScale(pitchScale);
+    const scale = clampIntensity(intensity);
+    this.playTone('triangle', 320 * pitch, 210 * pitch, 0.055, 0.14 * scale);
+    this.playTone('sine', 640 * pitch, 480 * pitch, 0.04, 0.07 * scale);
+  }
+
+  playLaser(intensity = 0.6): void {
+    const scale = clampIntensity(intensity);
+    this.playTone('sawtooth', 1280, 420, 0.095, 0.11 * scale);
+    this.playTone('sine', 1860, 740, 0.075, 0.06 * scale);
   }
 
   private ensureReadyContext(): AudioContext | null {
