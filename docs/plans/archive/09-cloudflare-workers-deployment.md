@@ -1,6 +1,6 @@
 # Plan 09: Cloudflare Workers Static Assets & CI/CD Deployment
 
-- **Status:** Approved — Ready for Execution (2026-12-01)
+- **Status:** Completed & Archived (2026-12-01)
 - **Target Production URL:** `https://2d-basic-games.cewjh-i.workers.dev`
 - **Cloudflare Target:** Account ID `8e48bfbe0756e8e730d36d9a1b2f836a` | Workers Subdomain `cewjh-i` | Worker Name `2d-basic-games`
 - **Scope:** Cloudflare Workers Static Assets config (`wrangler.jsonc`, `public/*`, `index.html` & `apps/hub/index.html` meta/favicon, `package.json` `packageManager`), agentic harness updates (`cloudflare-ops` skill, `AGENTS.md`, `add-new-game`, `git-workflow`, `docs/ARCHITECTURE.md`, `docs/NOW.md`), initial Cloudflare MCP deployment, Workers Builds GitHub CI/CD wiring, and live HTTP/Browser QA.

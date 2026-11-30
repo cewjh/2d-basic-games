@@ -9,7 +9,7 @@ description: Operate Cloudflare Workers Static Assets & Workers Builds CI/CD for
 - **Account ID:** `8e48bfbe0756e8e730d36d9a1b2f836a`
 - **Worker Name:** `2d-basic-games` | **Subdomain:** `cewjh-i`
 - **Production URL:** `https://2d-basic-games.cewjh-i.workers.dev`
-- **Routine Deploys:** Automated via GitHub (`cewjh/2d-basic-games`) -> **Cloudflare Workers Builds** (`root_directory: /`, `build_command: npm run verify`, `deploy_command: npx wrangler deploy`). Pushing to `main` deploys production; PRs generate Preview URLs. Never run manual deploys for normal code changes when Workers Builds is active.
+- **Routine Deploys:** Automated via GitHub (`cewjh/2d-basic-games`) -> **Cloudflare Workers Builds** (`root_directory: /`, `build_command: npm run verify`, `deploy_command: npx wrangler deploy`, `build_caching_enabled: true`, `path_excludes: ["docs/**", "*.md", ".agents/**"]`). Pushing to `main` deploys production; PRs generate Preview URLs (docs/markdown/skill-only pushes intentionally skip builds). Never run manual deploys for normal code changes when Workers Builds is active.
 
 ## Authorized Scope
 - Inspecting Workers Builds logs/status and triggering rollbacks when a production deploy regresses.
