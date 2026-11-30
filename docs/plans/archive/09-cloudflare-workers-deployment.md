@@ -172,14 +172,14 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Create `.agents/skills/cloudflare-ops/SKILL.md`; update `AGENTS.md` (Folder Map, Cloudflare CI/CD & Edge Rules, `cloudflare-ops` skill link), `.agents/skills/add-new-game/SKILL.md` (+1 CSP/`dist/` check), `.agents/skills/git-workflow/SKILL.md` (+1 `main` push = prod deploy / PR = preview URL note), and `docs/ARCHITECTURE.md` (Edge / Workers Builds CI/CD deployment topology).
   - Proof: `npm run verify` + verify `AGENTS.md` stays concise and all referenced paths/links resolve.
 
-- [ ] **Live Deployment, CI/CD Wiring & Smoke QA (Cloudflare MCP + Browser QA):**
+- [x] **Live Deployment, CI/CD Wiring & Smoke QA (Cloudflare MCP + Browser QA):**
   - Push Commits 1–2 to `origin/main` so Cloudflare Workers Builds can read `wrangler.jsonc` and `public/*`.
   - Deploy `dist/` to `2d-basic-games` via `cloudflare-api` MCP and enable `workers.dev` + `previews_enabled`.
   - Provision Workers Builds GitHub trigger for `cewjh/2d-basic-games` (`root_directory: /`, `build_command: npm run verify`, `deploy_command: npx wrangler deploy`) via `cloudflare-api` MCP; if GitHub App OAuth is not yet authorized on the Cloudflare account, report the exact 1-click Dashboard step cleanly.
   - Optionally provision free Cloudflare Web Analytics RUM for `2d-basic-games.cewjh-i.workers.dev`; if enabled, wire beacon + CSP allowlist (`static.cloudflareinsights.com` / `cloudflareinsights.com`) in an atomic commit (`feat(cloudflare): wire Web Analytics RUM beacon and CSP`) and re-verify/re-deploy.
   - Proof: Live HTTP header & status check (`/` → `200` + `X-Frame-Options: SAMEORIGIN` + `must-revalidate`, `/assets/*` → `200` + `max-age=31536000, immutable`, `/games/{weapon-ball,block-breaker,ring-escape,territory-battle}/` → `200`, `/apps/hub` → `301` to `/`, `/non-existent-route` → `404` custom page) + Browser Visual QA via browser subagent on `https://2d-basic-games.cewjh-i.workers.dev` at Desktop (`1440×900`) and Mobile (`390×844`) confirming all 4 games load and animate inside the Hub `iframe` with `0` console errors and `0` CSP violations.
 
-- [ ] **Commit 3:** `docs(handoff): archive plan 09 and refresh NOW.md with live deployment status`
+- [x] **Commit 3:** `docs(handoff): archive plan 09 and refresh NOW.md with live deployment status`
   - Work: Mark all checkboxes `[x]`, `git mv docs/plans/active/09-cloudflare-workers-deployment.md docs/plans/archive/09-cloudflare-workers-deployment.md`, refresh `docs/NOW.md` (`< 60` lines) as a factual live status snapshot (including live URL, Workers Static Assets + CI/CD decision, and archived Plan 09 link — omitting speculative `Next, in Order` / `Fresh-Session Opener` per the updated `handoff` skill), commit & push to `main`.
   - Proof: `npm run verify` exit code `0`, `docs/NOW.md` `< 60` lines, clean `git status`.
 

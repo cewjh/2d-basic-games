@@ -1,17 +1,12 @@
 # NOW — 2d-basic-games
 
 - **Last updated:** 2026-12-01
-- **Current milestone:** Plan 08 (`Territory Battle`) completed & archived; **Plan 09 (`Cloudflare Workers Static Assets & CI/CD`)** drafted under `docs/plans/active/09-cloudflare-workers-deployment.md` (approved — ready for execution).
-
-## Next, in Order
-1. Execute [`docs/plans/active/09-cloudflare-workers-deployment.md`](./plans/active/09-cloudflare-workers-deployment.md) (Edge config, `cloudflare-ops` skill + CI/CD harness rules, initial Cloudflare MCP deploy, Workers Builds GitHub CI/CD, and live QA).
-
-## Fresh-Session Opener (Copy to Next Session)
-> `docs/NOW.md`, `docs/ARCHITECTURE.md`, `design-system/2d-basic-games/MASTER.md` ve `docs/plans/active/09-cloudflare-workers-deployment.md` dosyalarını oku. Plan 09'daki atomik commit'leri ve Cloudflare MCP / Workers Builds kurulum adımlarını sırasıyla, kapsam dışına çıkmadan ve her adımın kanıt komutunu doğrulayarak uygula.
+- **Current milestone:** Plan 09 (`Cloudflare Workers Static Assets & CI/CD`) completed & archived. Production is live at `https://2d-basic-games.cewjh-i.workers.dev` (Web Analytics RUM enabled; Workers Builds GitHub trigger awaiting 1-click GitHub OAuth connection in Cloudflare Dashboard).
 
 ## Locked Project Decisions
 - **Git & Repo:** Public GitHub `cewjh/2d-basic-games`; repo-local identity `Semih <cewjh.i@gmail.com>`; custom/copyrighted assets, local scenarios, and video renders stay in `.gitignore`.
 - **Stack:** Node `v22.12.0`, npm `10.9.0`, TypeScript (strict), Vite MPA (`npm workspaces`), Vitest, native `.githooks/`, GitHub Actions CI.
+- **Cloudflare Edge & Deployment:** Assets-only Worker `2d-basic-games` (`wrangler.jsonc`: `./dist`, `auto-trailing-slash`, `404-page`, `workers_dev: true`, `preview_urls: true`) at `https://2d-basic-games.cewjh-i.workers.dev`; `public/_headers` enforces `X-Frame-Options: SAMEORIGIN`, iframe-safe CSP, immutable `/assets/*` cache, and `must-revalidate` HTML; `public/_redirects` redirects `/apps/hub*` → `/` (`301`); Cloudflare Web Analytics RUM beacon active; CI/CD target is Cloudflare Workers Builds (`npm run verify` + `npx wrangler deploy`).
 - **Multi-Game Architecture:** `1 game = 1 isolated folder` under `games/<slug>/` with `game.manifest.json`, hosted by `apps/hub` via isolated `iframe` + `GameBridge` (`postMessage`).
 - **Weapon Ball (`games/weapon-ball/`):** `120 Hz` headless physics, 8 weapons, 4 presets + 2-tab Minimal Arcade Studio, `9:16` Canvas 2D, optional circular `avatarUrl` + `badge`/`ring` HP, and `window.__WEAPON_BALL_DRIVER__`.
 - **Block Breaker Race (`games/block-breaker/`):** `120 Hz` adaptive-substep Circle-AABB & ramp physics, 8 abilities + Fusion, 3 layouts, 4 presets, 2-tab Studio (`bb_custom_scenarios_v1`), and `window.__BLOCK_BREAKER_DRIVER__`.
@@ -22,6 +17,7 @@
 - None.
 
 ## Standing Context (Read Only When Needed)
+- Archived Cloudflare Deployment Plan: [`docs/plans/archive/09-cloudflare-workers-deployment.md`](./plans/archive/09-cloudflare-workers-deployment.md)
 - Archived Territory Battle Plan: [`docs/plans/archive/08-territory-battle.md`](./plans/archive/08-territory-battle.md)
 - Archived Custom Audio Studio Plan: [`docs/plans/archive/07-custom-audio-studio.md`](./plans/archive/07-custom-audio-studio.md)
 - Archived Ring Escape Plan: [`docs/plans/archive/06-ring-escape.md`](./plans/archive/06-ring-escape.md)
