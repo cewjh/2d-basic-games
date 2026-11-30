@@ -40,7 +40,7 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 ## 2-Phase Planning & Fresh-Session Token Protocol
 
 - Active plans live in `docs/plans/active/`; completed plans move to `docs/plans/archive/`.
-- `docs/NOW.md` (<60 lines) tracks the current milestone and fresh-session handoff prompt.
+- `docs/NOW.md` (<60 lines) tracks live milestone status, locked decisions, and — when an active plan or next milestone is scheduled — next steps and a fresh-session handoff prompt (never speculative placeholder tasks).
 - Execute plans in atomic commits strictly within the plan's file scope, running proof commands before checking off each commit.
 
 ## Git & Testing Rules

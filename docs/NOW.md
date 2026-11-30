@@ -3,13 +3,6 @@
 - **Last updated:** 2026-12-01
 - **Current milestone:** Plan 08 (`Territory Battle` — `games/territory-battle/`) completed & archived.
 
-## Next, in Order
-1. **Plan & Execute Next Milestone (Choice):** Either design the headless Playwright + FFmpeg automated `9:16` video export pipeline (consuming `__WEAPON_BALL_DRIVER__`, `__BLOCK_BREAKER_DRIVER__`, `__RING_ESCAPE_DRIVER__`, and `__TERRITORY_BATTLE_DRIVER__`), or plan a new isolated game under `games/<slug>/`.
-2. **Keep Baseline Clean:** Run `npm run verify` before starting any new feature branch/plan.
-
-## Fresh-Session Opener (Copy to Next Session)
-> `docs/NOW.md`, `docs/ARCHITECTURE.md`, `docs/INVARIANTS.md` ve `docs/MEDIA_PIPELINE.md` dosyalarını oku. Sıradaki milestone (otomatik `9:16` Playwright + FFmpeg video dışa aktarım hattı veya yeni oyun) için kapsam-kilitli bir planı `docs/plans/active/` altında oluştur ve onay iste.
-
 ## Locked Project Decisions
 - **Git & Repo:** Public GitHub `cewjh/2d-basic-games`; repo-local identity `Semih <cewjh.i@gmail.com>`; custom/copyrighted assets, local scenarios, and video renders stay in `.gitignore`.
 - **Stack:** Node `v22.12.0`, npm `10.9.0`, TypeScript (strict), Vite MPA (`npm workspaces`), Vitest, native `.githooks/`, GitHub Actions CI.
