@@ -1,0 +1,1069 @@
+import { createRng, EventLedger, FixedStepClock, resolveHpDisplayMode, type SeededRng, type TimedEvent } from '@games/core';
+import {
+  captureRadius,
+  cellToWorldCenter,
+  clearWallSafeZone,
+  countTeamCells,
+  createGrid,
+  getCell
+} from './grid';
+import {
+  normalizeVelocityWithAntiAxisLock,
+  stepBallOnGrid,
+  stepProjectileOnGrid,
+  stepRpsUnits
+} from './physics';
+import { cloneScenario, normalizeScenario } from './scenario';
+import { SpatialHashGrid } from './spatialHash';
+import {
+  ANTI_HOARD_AMMO_THRESHOLD,
+  ANTI_HOARD_MULTIPLIER_LIMIT,
+  ARENA_SIZE,
+  ARENA_X,
+  ARENA_Y,
+  CELL_WALL,
+  MAX_BALLS,
+  MAX_PROJECTILES,
+  MAX_STORED_AMMO,
+  SIM_HZ,
+  type BallEntity,
+  type CoreEntity,
+  type FinishReason,
+  type MatchSummary,
+  type PowerupEntity,
+  type PowerupKind,
+  type ProjectileEntity,
+  type RpsUnitEntity,
+  type ScenarioConfig,
+  type SimEvent,
+  type SimState,
+  type TeamConfig,
+  type TeamStats,
+  type TerritoryGridState,
+  type TurretEntity,
+  type WheelEntity,
+  type WheelSector
+} from './types';
+
+const WHEEL_SECTORS: readonly WheelSector[] = [
+  'x2',
+  'release',
+  'add3',
+  'x2',
+  'release',
+  'bomb'
+];
+
+const POWERUP_KINDS: readonly PowerupKind[] = ['bomb', 'split', 'pierce', 'giant'];
+
+const WHEEL_SPIN_PERIOD_SEC = 1.65;
+const TURRET_FIRE_INTERVAL_SEC = 0.045;
+const POWERUP_RADIUS = 20;
+
+interface CornerAnchor {
+  x: number;
+  y: number;
+  sweepCenterRad: number;
+  sweepAmplitudeRad: number;
+}
+
+function getCornerAnchors(teamCount: number): CornerAnchor[] {
+  const inset = 56;
+  const left = ARENA_X + inset;
+  const right = ARENA_X + ARENA_SIZE - inset;
+  const top = ARENA_Y + inset;
+  const bottom = ARENA_Y + ARENA_SIZE - inset;
+
+  if (teamCount <= 2) {
+    return [
+      { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.22 },
+      { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.22 }
+    ];
+  }
+  return [
+    { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.22 },
+    { x: right, y: top, sweepCenterRad: Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.22 },
+    { x: left, y: bottom, sweepCenterRad: -Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.22 },
+    { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.22 }
+  ];
+}
+
+function getWheelDockPositions(teamCount: number): Array<{ x: number; y: number }> {
+  if (teamCount <= 2) {
+    return [
+      { x: 540, y: 288 },
+      { x: 540, y: 1472 }
+    ];
+  }
+  if (teamCount === 3) {
+    return [
+      { x: 280, y: 288 },
+      { x: 800, y: 288 },
+      { x: 540, y: 1472 }
+    ];
+  }
+  return [
+    { x: 280, y: 288 },
+    { x: 800, y: 288 },
+    { x: 280, y: 1472 },
+    { x: 800, y: 1472 }
+  ];
+}
+
+function computeBallRadius(grid: TerritoryGridState): number {
+  return Math.max(12, Math.min(24, grid.cellSize * 0.62));
+}
+
+export class TerritoryBattleEngine {
+  private scenario: ScenarioConfig;
+  private rng: SeededRng;
+  private readonly clock = new FixedStepClock({ hz: SIM_HZ, maxSubSteps: 16 });
+  private readonly ledger = new EventLedger<SimEvent>();
+  private readonly rpsSpatialHash = new SpatialHashGrid<RpsUnitEntity>(72);
+  private state!: SimState;
+  private entityCounter = 0;
+  private powerupSpawnTimer = 0;
+
+  constructor(initialScenario: ScenarioConfig) {
+    const normalized = normalizeScenario(initialScenario);
+    this.scenario = normalized.ok ? normalized.scenario : cloneScenario(initialScenario);
+    this.rng = createRng(this.scenario.seed);
+    this.initWorld();
+  }
+
+  reset(nextScenario?: ScenarioConfig): void {
+    if (nextScenario) {
+      const normalized = normalizeScenario(nextScenario);
+      this.scenario = normalized.ok ? normalized.scenario : cloneScenario(nextScenario);
+    }
+    this.clock.reset();
+    this.ledger.clear();
+    this.rng = createRng(this.scenario.seed);
+    this.entityCounter = 0;
+    this.initWorld();
+  }
+
+  private nextId(prefix: string): string {
+    this.entityCounter += 1;
+    return `${prefix}-${this.entityCounter}`;
+  }
+
+  private initWorld(): void {
+    const s = this.scenario;
+    const grid = createGrid(s.rules.gridSize, s.rules.mapLayout, s.teams.length);
+    const teams = s.teams.map((t) => ({ ...t }));
+    const stats: Record<string, TeamStats> = {};
+
+    for (const team of teams) {
+      stats[team.id] = {
+        teamId: team.id,
+        teamSlot: team.slot,
+        label: team.label,
+        color: team.color,
+        emblem: team.emblem,
+        cellCount: 0,
+        sharePct: 0,
+        captures: 0,
+        unitCount: 0,
+        coreHp: s.rules.capitalCores ? s.rules.coreHp : 0,
+        coreMaxHp: s.rules.capitalCores ? s.rules.coreHp : 0,
+        alive: true
+      };
+    }
+
+    const balls: BallEntity[] = [];
+    const projectiles: ProjectileEntity[] = [];
+    const cores: CoreEntity[] = [];
+    const turrets: TurretEntity[] = [];
+    const wheels: WheelEntity[] = [];
+    const powerups: PowerupEntity[] = [];
+    const rpsUnits: RpsUnitEntity[] = [];
+
+    // Capital cores (mandatory in cannon-wheel, optional in pong-wars)
+    if (s.gameMode === 'cannon-wheel' || (s.gameMode === 'pong-wars' && s.rules.capitalCores)) {
+      const anchors = getCornerAnchors(teams.length);
+      for (let i = 0; i < teams.length; i += 1) {
+        const team = teams[i]!;
+        const anchor = anchors[i]!;
+        clearWallSafeZone(grid, anchor.x, anchor.y, 2.1, team.slot);
+        cores.push({
+          teamId: team.id,
+          teamSlot: team.slot,
+          label: team.label,
+          color: team.color,
+          accentColor: team.accentColor,
+          avatarUrl: team.avatarUrl,
+          hpDisplay: resolveHpDisplayMode(team),
+          emblem: team.emblem,
+          x: anchor.x,
+          y: anchor.y,
+          radius: 28,
+          hp: s.rules.coreHp,
+          maxHp: s.rules.coreHp,
+          alive: true,
+          hitFlash: 0
+        });
+      }
+    }
+
+    if (s.gameMode === 'pong-wars') {
+      const baseRadius = computeBallRadius(grid);
+      for (const team of teams) {
+        const ownedCoords = this.collectOwnedSpawnCoords(grid, team.slot, baseRadius + 4);
+        for (let b = 0; b < s.rules.ballsPerTeam && balls.length < MAX_BALLS; b += 1) {
+          const spawn =
+            ownedCoords.length > 0
+              ? ownedCoords[(b * 7 + this.rng.int(0, ownedCoords.length - 1)) % ownedCoords.length]!
+              : {
+                  x: ARENA_X + ARENA_SIZE * 0.5,
+                  y: ARENA_Y + ARENA_SIZE * 0.5
+                };
+          const angle = this.rng.range(0, Math.PI * 2);
+          const v = normalizeVelocityWithAntiAxisLock(
+            Math.cos(angle),
+            Math.sin(angle),
+            s.rules.ballSpeed,
+            this.rng
+          );
+          balls.push({
+            id: this.nextId('ball'),
+            teamId: team.id,
+            teamSlot: team.slot,
+            label: team.label,
+            color: team.color,
+            accentColor: team.accentColor,
+            avatarUrl: team.avatarUrl,
+            hpDisplay: resolveHpDisplayMode(team),
+            emblem: team.emblem,
+            x: spawn.x,
+            y: spawn.y,
+            vx: v.vx,
+            vy: v.vy,
+            radius: baseRadius,
+            baseRadius,
+            baseSpeed: s.rules.ballSpeed,
+            pierceTimer: 0,
+            giantTimer: 0,
+            trail: []
+          });
+        }
+      }
+    } else if (s.gameMode === 'cannon-wheel') {
+      const anchors = getCornerAnchors(teams.length);
+      const docks = getWheelDockPositions(teams.length);
+      for (let i = 0; i < teams.length; i += 1) {
+        const team = teams[i]!;
+        const anchor = anchors[i]!;
+        const dock = docks[i]!;
+        turrets.push({
+          teamId: team.id,
+          teamSlot: team.slot,
+          color: team.color,
+          x: anchor.x,
+          y: anchor.y,
+          angleRad: anchor.sweepCenterRad,
+          sweepCenterRad: anchor.sweepCenterRad,
+          sweepAmplitudeRad: anchor.sweepAmplitudeRad,
+          sweepPhase: this.rng.range(0, Math.PI * 2),
+          fireCooldown: 0
+        });
+        wheels.push({
+          teamId: team.id,
+          teamSlot: team.slot,
+          color: team.color,
+          x: dock.x,
+          y: dock.y,
+          radius: 74,
+          angleDeg: this.rng.range(0, 360),
+          spinSpeedDeg: s.rules.wheelSpeedDeg * (i % 2 === 0 ? 1 : -1),
+          sectors: WHEEL_SECTORS,
+          storedAmmo: 2,
+          queuedSalvo: 0,
+          consecutiveMultipliers: 0,
+          spinTimerSec: 0.45 + i * 0.14,
+          spinPeriodSec: WHEEL_SPIN_PERIOD_SEC,
+          lastSector: null,
+          flashTimer: 0,
+          forcedRelease: false,
+          alive: true
+        });
+      }
+    } else if (s.gameMode === 'rps-arena') {
+      const unitRadius = 15;
+      for (const team of teams) {
+        const ownedCoords = this.collectOwnedSpawnCoords(grid, team.slot, unitRadius + 6);
+        for (let u = 0; u < s.rules.unitsPerTeam; u += 1) {
+          const base =
+            ownedCoords.length > 0
+              ? ownedCoords[(u * 5 + this.rng.int(0, ownedCoords.length - 1)) % ownedCoords.length]!
+              : {
+                  x: ARENA_X + this.rng.range(60, ARENA_SIZE - 60),
+                  y: ARENA_Y + this.rng.range(60, ARENA_SIZE - 60)
+                };
+          const jitterX = this.rng.range(-grid.cellSize * 0.25, grid.cellSize * 0.25);
+          const jitterY = this.rng.range(-grid.cellSize * 0.25, grid.cellSize * 0.25);
+          const angle = this.rng.range(0, Math.PI * 2);
+          rpsUnits.push({
+            id: this.nextId('rps'),
+            teamId: team.id,
+            teamSlot: team.slot,
+            color: team.color,
+            accentColor: team.accentColor,
+            avatarUrl: team.avatarUrl,
+            emblem: team.emblem,
+            x: Math.max(ARENA_X + 20, Math.min(ARENA_X + ARENA_SIZE - 20, base.x + jitterX)),
+            y: Math.max(ARENA_Y + 20, Math.min(ARENA_Y + ARENA_SIZE - 20, base.y + jitterY)),
+            vx: Math.cos(angle) * s.rules.unitSpeed,
+            vy: Math.sin(angle) * s.rules.unitSpeed,
+            radius: unitRadius,
+            convertFlash: 0
+          });
+        }
+      }
+    }
+
+    this.powerupSpawnTimer = s.rules.powerupIntervalSec * 0.65;
+
+    this.state = {
+      tick: 0,
+      elapsedSec: 0,
+      phase: 'running',
+      scenarioId: s.id,
+      gameMode: s.gameMode,
+      themeId: s.themeId,
+      showEyes: s.rules.showEyes,
+      dominationPct: s.rules.dominationPct,
+      maxDurationSec: s.rules.maxDurationSec,
+      endgameSurge: false,
+      grid,
+      teams,
+      balls,
+      projectiles,
+      cores,
+      turrets,
+      wheels,
+      powerups,
+      rpsUnits,
+      stats,
+      summary: null
+    };
+
+    this.syncStats();
+  }
+
+  private collectOwnedSpawnCoords(
+    grid: TerritoryGridState,
+    teamSlot: number,
+    marginPx: number
+  ): Array<{ x: number; y: number }> {
+    const out: Array<{ x: number; y: number }> = [];
+    const minX = ARENA_X + marginPx;
+    const maxX = ARENA_X + ARENA_SIZE - marginPx;
+    const minY = ARENA_Y + marginPx;
+    const maxY = ARENA_Y + ARENA_SIZE - marginPx;
+
+    for (let row = 0; row < grid.size; row += 1) {
+      for (let col = 0; col < grid.size; col += 1) {
+        if (getCell(grid, col, row) !== teamSlot) {
+          continue;
+        }
+        const pos = cellToWorldCenter(grid, col, row);
+        if (pos.x >= minX && pos.x <= maxX && pos.y >= minY && pos.y <= maxY) {
+          out.push(pos);
+        }
+      }
+    }
+    return out;
+  }
+
+  step(dtSec: number): number {
+    if (this.state.phase === 'finished') {
+      return 0;
+    }
+    return this.clock.advance(dtSec, (dt, tick) => {
+      this.stepFixedTickInternal(dt, tick);
+    });
+  }
+
+  stepTicks(count: number): void {
+    const safeCount = Math.max(0, Math.floor(count));
+    for (let i = 0; i < safeCount; i += 1) {
+      if (this.state.phase === 'finished') {
+        break;
+      }
+      this.clock.advance(this.clock.dt, (dt, tick) => {
+        this.stepFixedTickInternal(dt, tick);
+      });
+    }
+  }
+
+  private stepFixedTickInternal(dt: number, tick: number): void {
+    if (this.state.phase === 'finished') {
+      return;
+    }
+
+    this.state.tick = tick;
+    this.state.elapsedSec = tick / SIM_HZ;
+
+    for (let i = 0; i < this.state.cores.length; i += 1) {
+      const core = this.state.cores[i]!;
+      if (core.hitFlash > 0) {
+        core.hitFlash = Math.max(0, core.hitFlash - dt);
+      }
+    }
+
+    if (this.state.gameMode === 'pong-wars') {
+      this.stepPongWars(dt);
+    } else if (this.state.gameMode === 'cannon-wheel') {
+      this.stepCannonWheel(dt);
+    } else if (this.state.gameMode === 'rps-arena') {
+      this.stepRpsArena(dt);
+    }
+
+    this.syncStats();
+    this.checkWinConditions();
+  }
+
+  private recordCaptures(
+    captured: ReadonlyArray<{ col: number; row: number; previous: number; x: number; y: number }>,
+    team: TeamConfig
+  ): void {
+    const stat = this.state.stats[team.id];
+    for (let i = 0; i < captured.length; i += 1) {
+      const cap = captured[i]!;
+      if (stat) {
+        stat.captures += 1;
+      }
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'tile_capture',
+        teamId: team.id,
+        teamSlot: team.slot,
+        previousSlot: cap.previous,
+        col: cap.col,
+        row: cap.row,
+        x: cap.x,
+        y: cap.y,
+        color: team.color
+      });
+    }
+  }
+
+  private findTeamBySlot(slot: number): TeamConfig | undefined {
+    for (let i = 0; i < this.state.teams.length; i += 1) {
+      const team = this.state.teams[i]!;
+      if (team.slot === slot) {
+        return team;
+      }
+    }
+    return undefined;
+  }
+
+  private stepPongWars(dt: number): void {
+    const rules = this.scenario.rules;
+
+    // Power-up spawning
+    if (rules.powerupsEnabled) {
+      this.powerupSpawnTimer -= dt;
+      if (this.powerupSpawnTimer <= 0) {
+        this.powerupSpawnTimer = rules.powerupIntervalSec;
+        if (this.state.powerups.length < 3) {
+          this.spawnPowerup();
+        }
+      }
+    }
+
+    for (let i = 0; i < this.state.powerups.length; i += 1) {
+      this.state.powerups[i]!.ageSec += dt;
+    }
+
+    const extraSpawnBalls: BallEntity[] = [];
+
+    for (let i = 0; i < this.state.balls.length; i += 1) {
+      const ball = this.state.balls[i]!;
+      const team = this.findTeamBySlot(ball.teamSlot);
+      if (!team) {
+        continue;
+      }
+
+      if (ball.pierceTimer > 0) {
+        ball.pierceTimer = Math.max(0, ball.pierceTimer - dt);
+      }
+      if (ball.giantTimer > 0) {
+        ball.giantTimer = Math.max(0, ball.giantTimer - dt);
+        ball.radius = ball.giantTimer > 0 ? ball.baseRadius * 1.8 : ball.baseRadius;
+      } else {
+        ball.radius = ball.baseRadius;
+      }
+
+      let targetSpeed = ball.baseSpeed;
+      if (rules.underdogBoost) {
+        const share = this.state.stats[team.id]?.sharePct ?? 50;
+        if (share < 30) {
+          const boostFactor = 1 + ((30 - share) / 30) * 0.35;
+          targetSpeed *= boostFactor;
+        }
+      }
+      if (ball.pierceTimer > 0) {
+        targetSpeed *= 1.1;
+      }
+
+      const res = stepBallOnGrid(
+        ball,
+        this.state.grid,
+        this.state.cores,
+        targetSpeed,
+        dt,
+        this.rng
+      );
+
+      if (res.captured.length > 0) {
+        this.recordCaptures(res.captured, team);
+      }
+
+      for (let h = 0; h < res.coreHits.length; h += 1) {
+        const hit = res.coreHits[h]!;
+        this.emitCoreHitEvents(hit);
+      }
+
+      ball.trail.push({ x: ball.x, y: ball.y });
+      if (ball.trail.length > 8) {
+        ball.trail.shift();
+      }
+
+      // Power-up pickups
+      for (let p = this.state.powerups.length - 1; p >= 0; p -= 1) {
+        const pu = this.state.powerups[p]!;
+        const dx = ball.x - pu.x;
+        const dy = ball.y - pu.y;
+        const hitR = ball.radius + pu.radius;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          this.applyPowerupPickup(pu, ball, team, extraSpawnBalls);
+          this.state.powerups.splice(p, 1);
+        }
+      }
+    }
+
+    for (let i = 0; i < extraSpawnBalls.length && this.state.balls.length < MAX_BALLS; i += 1) {
+      this.state.balls.push(extraSpawnBalls[i]!);
+    }
+  }
+
+  private spawnPowerup(): void {
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const col = this.rng.int(2, this.state.grid.size - 3);
+      const row = this.rng.int(2, this.state.grid.size - 3);
+      if (getCell(this.state.grid, col, row) === CELL_WALL) {
+        continue;
+      }
+      const pos = cellToWorldCenter(this.state.grid, col, row);
+      const kind = this.rng.pick(POWERUP_KINDS);
+      this.state.powerups.push({
+        id: this.nextId('pu'),
+        kind,
+        x: pos.x,
+        y: pos.y,
+        radius: POWERUP_RADIUS,
+        ageSec: 0
+      });
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'powerup_spawn',
+        kind,
+        x: pos.x,
+        y: pos.y
+      });
+      return;
+    }
+  }
+
+  private applyPowerupPickup(
+    pu: PowerupEntity,
+    ball: BallEntity,
+    team: TeamConfig,
+    extraSpawnBalls: BallEntity[]
+  ): void {
+    this.ledger.record(this.state.tick, this.state.elapsedSec, {
+      type: 'powerup_pickup',
+      kind: pu.kind,
+      teamId: team.id,
+      teamSlot: team.slot,
+      x: pu.x,
+      y: pu.y,
+      color: team.color
+    });
+
+    switch (pu.kind) {
+      case 'bomb': {
+        const captured = captureRadius(this.state.grid, pu.x, pu.y, 3.2, team.slot);
+        this.recordCaptures(captured, team);
+        this.ledger.record(this.state.tick, this.state.elapsedSec, {
+          type: 'bomb_blast',
+          teamId: team.id,
+          teamSlot: team.slot,
+          x: pu.x,
+          y: pu.y,
+          radius: 3.2 * this.state.grid.cellSize,
+          capturedCount: captured.length,
+          color: team.color
+        });
+        break;
+      }
+      case 'split': {
+        if (this.state.balls.length + extraSpawnBalls.length < MAX_BALLS) {
+          const baseAngle = Math.atan2(ball.vy, ball.vx);
+          const sign = this.rng.next() < 0.5 ? 1 : -1;
+          const angle = baseAngle + sign * ((18 * Math.PI) / 180);
+          const v = normalizeVelocityWithAntiAxisLock(
+            Math.cos(angle),
+            Math.sin(angle),
+            ball.baseSpeed,
+            this.rng
+          );
+          extraSpawnBalls.push({
+            ...ball,
+            id: this.nextId('ball'),
+            vx: v.vx,
+            vy: v.vy,
+            trail: []
+          });
+        } else {
+          ball.baseSpeed = Math.min(960, ball.baseSpeed * 1.15);
+        }
+        break;
+      }
+      case 'pierce':
+        ball.pierceTimer = 5.0;
+        break;
+      case 'giant':
+        ball.giantTimer = 6.0;
+        ball.radius = ball.baseRadius * 1.8;
+        break;
+    }
+  }
+
+  private stepCannonWheel(dt: number): void {
+    const coreMap = new Map<number, CoreEntity>();
+    for (let i = 0; i < this.state.cores.length; i += 1) {
+      const c = this.state.cores[i]!;
+      coreMap.set(c.teamSlot, c);
+    }
+
+    // 1. Update wheels & resolve spin sectors
+    for (let i = 0; i < this.state.wheels.length; i += 1) {
+      const wheel = this.state.wheels[i]!;
+      const core = coreMap.get(wheel.teamSlot);
+      if (core && !core.alive) {
+        wheel.alive = false;
+        wheel.queuedSalvo = 0;
+        continue;
+      }
+
+      if (wheel.flashTimer > 0) {
+        wheel.flashTimer = Math.max(0, wheel.flashTimer - dt);
+      }
+
+      const prevSlice = Math.floor((((wheel.angleDeg % 360) + 360) % 360) / 60);
+      wheel.angleDeg = (wheel.angleDeg + wheel.spinSpeedDeg * dt) % 360;
+      const nextSlice = Math.floor((((wheel.angleDeg % 360) + 360) % 360) / 60);
+
+      if (prevSlice !== nextSlice) {
+        this.ledger.record(this.state.tick, this.state.elapsedSec, {
+          type: 'wheel_tick',
+          teamId: wheel.teamId,
+          teamSlot: wheel.teamSlot
+        });
+      }
+
+      wheel.spinTimerSec += dt;
+      if (wheel.spinTimerSec >= wheel.spinPeriodSec) {
+        wheel.spinTimerSec -= wheel.spinPeriodSec;
+        const normalized = (((-wheel.angleDeg % 360) + 360) % 360);
+        const sectorIdx = Math.floor(normalized / 60) % wheel.sectors.length;
+        let sector = wheel.sectors[sectorIdx]!;
+        let forced = false;
+
+        if (
+          (sector === 'x2' || sector === 'add3') &&
+          (wheel.consecutiveMultipliers >= ANTI_HOARD_MULTIPLIER_LIMIT ||
+            wheel.storedAmmo >= ANTI_HOARD_AMMO_THRESHOLD)
+        ) {
+          sector = 'release';
+          forced = true;
+        }
+
+        wheel.lastSector = sector;
+        wheel.flashTimer = 0.32;
+        wheel.forcedRelease = forced;
+
+        if (sector === 'x2') {
+          wheel.storedAmmo = Math.min(MAX_STORED_AMMO, Math.max(2, wheel.storedAmmo * 2));
+          wheel.consecutiveMultipliers += 1;
+        } else if (sector === 'add3') {
+          wheel.storedAmmo = Math.min(MAX_STORED_AMMO, wheel.storedAmmo + 3);
+          wheel.consecutiveMultipliers += 1;
+        } else if (sector === 'bomb') {
+          wheel.consecutiveMultipliers = 0;
+          const turret = this.state.turrets.find((t) => t.teamSlot === wheel.teamSlot);
+          if (turret) {
+            this.spawnTurretProjectile(turret, 4, true);
+          }
+        } else {
+          // 'release'
+          wheel.consecutiveMultipliers = 0;
+          wheel.queuedSalvo = Math.min(MAX_STORED_AMMO, wheel.queuedSalvo + wheel.storedAmmo);
+          wheel.storedAmmo = 1;
+        }
+
+        this.ledger.record(this.state.tick, this.state.elapsedSec, {
+          type: 'wheel_spin',
+          teamId: wheel.teamId,
+          teamSlot: wheel.teamSlot,
+          sector,
+          forced,
+          storedAmmo: wheel.storedAmmo
+        });
+      }
+    }
+
+    // 2. Sweep turrets and drain queuedSalvo with Heavy Shell condensation
+    for (let i = 0; i < this.state.turrets.length; i += 1) {
+      const turret = this.state.turrets[i]!;
+      const wheel = this.state.wheels.find((w) => w.teamSlot === turret.teamSlot);
+      const core = coreMap.get(turret.teamSlot);
+      if ((core && !core.alive) || !wheel || !wheel.alive) {
+        continue;
+      }
+
+      turret.sweepPhase += dt * 1.85;
+      turret.angleRad =
+        turret.sweepCenterRad + Math.sin(turret.sweepPhase) * turret.sweepAmplitudeRad;
+
+      if (turret.fireCooldown > 0) {
+        turret.fireCooldown = Math.max(0, turret.fireCooldown - dt);
+      }
+
+      if (wheel.queuedSalvo > 0 && turret.fireCooldown <= 0) {
+        const globalBudget = MAX_PROJECTILES - this.state.projectiles.length;
+        if (globalBudget > 0) {
+          const targetVolleySlots = Math.min(20, globalBudget);
+          const power =
+            wheel.queuedSalvo > 20 || globalBudget < 20
+              ? Math.min(16, Math.max(1, Math.ceil(wheel.queuedSalvo / Math.max(1, targetVolleySlots))))
+              : 1;
+          const actualPower = Math.min(wheel.queuedSalvo, power);
+          this.spawnTurretProjectile(turret, actualPower, false);
+          wheel.queuedSalvo -= actualPower;
+          turret.fireCooldown = TURRET_FIRE_INTERVAL_SEC;
+
+          this.ledger.record(this.state.tick, this.state.elapsedSec, {
+            type: 'turret_salvo',
+            teamId: turret.teamId,
+            teamSlot: turret.teamSlot,
+            count: 1,
+            maxPower: actualPower,
+            x: turret.x,
+            y: turret.y,
+            color: turret.color
+          });
+        }
+      }
+    }
+
+    // 3. Step active projectiles
+    for (let i = this.state.projectiles.length - 1; i >= 0; i -= 1) {
+      const proj = this.state.projectiles[i]!;
+      const team = this.findTeamBySlot(proj.teamSlot);
+      const res = stepProjectileOnGrid(proj, this.state.grid, this.state.cores, dt);
+
+      if (team && res.captured.length > 0) {
+        this.recordCaptures(res.captured, team);
+      }
+
+      if (team && res.bombBlast) {
+        this.ledger.record(this.state.tick, this.state.elapsedSec, {
+          type: 'bomb_blast',
+          teamId: team.id,
+          teamSlot: team.slot,
+          x: res.bombBlast.x,
+          y: res.bombBlast.y,
+          radius: res.bombBlast.radius,
+          capturedCount: res.bombBlast.capturedCount,
+          color: team.color
+        });
+      }
+
+      if (res.coreHit) {
+        this.emitCoreHitEvents(res.coreHit);
+      }
+
+      if (!res.alive) {
+        this.state.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnTurretProjectile(turret: TurretEntity, power: number, isBomb: boolean): void {
+    if (this.state.projectiles.length >= MAX_PROJECTILES) {
+      // Condense into an existing team projectile if at global cap
+      for (let i = 0; i < this.state.projectiles.length; i += 1) {
+        const existing = this.state.projectiles[i]!;
+        if (existing.teamSlot === turret.teamSlot && existing.power < 16) {
+          existing.power = Math.min(16, existing.power + power);
+          existing.isBomb = existing.isBomb || isBomb;
+          existing.radius = existing.isBomb ? 15 : 8 + Math.sqrt(existing.power) * 2.1;
+          return;
+        }
+      }
+      return;
+    }
+
+    const spread = this.rng.range(-0.07, 0.07);
+    const angle = turret.angleRad + spread;
+    const speed = Math.max(520, this.scenario.rules.ballSpeed + 120);
+    const muzzleDist = 34;
+
+    this.state.projectiles.push({
+      id: this.nextId('proj'),
+      teamId: turret.teamId,
+      teamSlot: turret.teamSlot,
+      color: turret.color,
+      x: turret.x + Math.cos(angle) * muzzleDist,
+      y: turret.y + Math.sin(angle) * muzzleDist,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: isBomb ? 15 : 8 + Math.sqrt(power) * 2.1,
+      power: Math.max(1, Math.min(16, power)),
+      isBomb,
+      ageSec: 0
+    });
+  }
+
+  private stepRpsArena(dt: number): void {
+    const res = stepRpsUnits(
+      this.state.rpsUnits,
+      this.rpsSpatialHash,
+      this.state.grid,
+      this.scenario.rules.unitSpeed,
+      this.scenario.rules.rpsRule,
+      this.state.endgameSurge,
+      dt,
+      this.rng
+    );
+
+    for (let i = 0; i < res.captured.length; i += 1) {
+      const cap = res.captured[i]!;
+      const cellOwner = getCell(this.state.grid, cap.col, cap.row);
+      const team = this.findTeamBySlot(cellOwner);
+      if (team) {
+        this.recordCaptures([cap], team);
+      }
+    }
+
+    for (let i = 0; i < res.conversions.length; i += 1) {
+      const c = res.conversions[i]!;
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'unit_convert',
+        winnerSlot: c.winnerSlot,
+        loserSlot: c.loserSlot,
+        x: c.x,
+        y: c.y,
+        color: c.color
+      });
+    }
+
+    for (let i = 0; i < res.eliminations.length; i += 1) {
+      const e = res.eliminations[i]!;
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'unit_eliminated',
+        winnerSlot: e.winnerSlot,
+        loserSlot: e.loserSlot,
+        x: e.x,
+        y: e.y,
+        color: e.color
+      });
+    }
+
+    // Check endgame surge (only 2 active factions remaining)
+    const activeSlots: number[] = [];
+    for (let i = 0; i < this.state.teams.length; i += 1) {
+      const slot = this.state.teams[i]!.slot;
+      if (this.state.rpsUnits.some((u) => u.teamSlot === slot)) {
+        activeSlots.push(slot);
+      }
+    }
+
+    if (!this.state.endgameSurge && activeSlots.length === 2) {
+      this.state.endgameSurge = true;
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'endgame_surge',
+        remainingSlots: activeSlots
+      });
+    }
+  }
+
+  private emitCoreHitEvents(hit: {
+    teamSlot: number;
+    teamId: string;
+    attackerSlot: number;
+    hp: number;
+    maxHp: number;
+    destroyed: boolean;
+    x: number;
+    y: number;
+    color: string;
+  }): void {
+    this.ledger.record(this.state.tick, this.state.elapsedSec, {
+      type: 'core_hit',
+      teamId: hit.teamId,
+      teamSlot: hit.teamSlot,
+      attackerSlot: hit.attackerSlot,
+      hp: hit.hp,
+      maxHp: hit.maxHp,
+      x: hit.x,
+      y: hit.y,
+      color: hit.color
+    });
+
+    if (hit.destroyed) {
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'core_destroyed',
+        teamId: hit.teamId,
+        teamSlot: hit.teamSlot,
+        attackerSlot: hit.attackerSlot,
+        x: hit.x,
+        y: hit.y,
+        color: hit.color
+      });
+      // Remove remaining balls/wheels of eliminated team
+      for (let i = this.state.balls.length - 1; i >= 0; i -= 1) {
+        if (this.state.balls[i]!.teamSlot === hit.teamSlot) {
+          this.state.balls.splice(i, 1);
+        }
+      }
+      const wheel = this.state.wheels.find((w) => w.teamSlot === hit.teamSlot);
+      if (wheel) {
+        wheel.alive = false;
+        wheel.queuedSalvo = 0;
+      }
+    }
+  }
+
+  private syncStats(): void {
+    const counts = countTeamCells(this.state.grid, this.state.teams.length);
+    const totalPlayable = Math.max(1, this.state.grid.totalPlayable);
+
+    for (let i = 0; i < this.state.teams.length; i += 1) {
+      const team = this.state.teams[i]!;
+      const stat = this.state.stats[team.id]!;
+      const cellCount = counts[team.slot] ?? 0;
+      stat.cellCount = cellCount;
+      stat.sharePct = Number(((cellCount / totalPlayable) * 100).toFixed(1));
+
+      if (this.state.gameMode === 'rps-arena') {
+        let uCount = 0;
+        for (let u = 0; u < this.state.rpsUnits.length; u += 1) {
+          if (this.state.rpsUnits[u]!.teamSlot === team.slot) {
+            uCount += 1;
+          }
+        }
+        stat.unitCount = uCount;
+        stat.alive = uCount > 0;
+      } else {
+        const core = this.state.cores.find((c) => c.teamSlot === team.slot);
+        if (core) {
+          stat.coreHp = core.hp;
+          stat.coreMaxHp = core.maxHp;
+          stat.alive = core.alive;
+        } else {
+          stat.alive = cellCount > 0 || this.state.balls.some((b) => b.teamSlot === team.slot);
+        }
+      }
+    }
+  }
+
+  private checkWinConditions(): void {
+    const standings = this.computeStandings();
+    const top = standings[0]!;
+
+    if (this.state.gameMode === 'rps-arena') {
+      const aliveFactions = standings.filter((s) => s.unitCount > 0);
+      if (aliveFactions.length <= 1) {
+        this.finishMatch(aliveFactions[0] ?? top, 'last_faction', standings);
+        return;
+      }
+    } else {
+      if (this.state.cores.length > 0) {
+        const aliveCores = standings.filter((s) => s.coreHp > 0);
+        if (aliveCores.length <= 1) {
+          this.finishMatch(aliveCores[0] ?? top, 'last_core', standings);
+          return;
+        }
+      }
+
+      if (top.sharePct >= this.state.dominationPct) {
+        this.finishMatch(top, 'domination', standings);
+        return;
+      }
+    }
+
+    if (this.state.elapsedSec >= this.state.maxDurationSec) {
+      this.finishMatch(top, 'time_limit', standings);
+    }
+  }
+
+  private computeStandings(): TeamStats[] {
+    const list = Object.values(this.state.stats).map((s) => ({ ...s }));
+    list.sort((a, b) => {
+      if (this.state.gameMode === 'rps-arena') {
+        if (b.unitCount !== a.unitCount) return b.unitCount - a.unitCount;
+        if (b.cellCount !== a.cellCount) return b.cellCount - a.cellCount;
+      } else {
+        const aAlive = this.state.cores.length > 0 ? (a.coreHp > 0 ? 1 : 0) : 1;
+        const bAlive = this.state.cores.length > 0 ? (b.coreHp > 0 ? 1 : 0) : 1;
+        if (bAlive !== aAlive) return bAlive - aAlive;
+        if (b.cellCount !== a.cellCount) return b.cellCount - a.cellCount;
+        if (b.coreHp !== a.coreHp) return b.coreHp - a.coreHp;
+        if (b.captures !== a.captures) return b.captures - a.captures;
+      }
+      return a.teamSlot - b.teamSlot;
+    });
+    return list;
+  }
+
+  private finishMatch(winner: TeamStats, reason: FinishReason, standings: TeamStats[]): void {
+    this.state.phase = 'finished';
+    this.state.summary = {
+      winnerId: winner.teamId,
+      winnerSlot: winner.teamSlot,
+      winnerLabel: winner.label,
+      winnerColor: winner.color,
+      reason,
+      durationSec: Number(this.state.elapsedSec.toFixed(2)),
+      winnerSharePct: winner.sharePct,
+      standings
+    };
+
+    this.ledger.record(this.state.tick, this.state.elapsedSec, {
+      type: 'match_end',
+      winnerId: winner.teamId,
+      winnerSlot: winner.teamSlot,
+      reason,
+      durationSec: this.state.summary.durationSec
+    });
+  }
+
+  getState(): SimState {
+    return this.state;
+  }
+
+  drainEvents(): TimedEvent<SimEvent>[] {
+    return this.ledger.drain();
+  }
+
+  allEvents(): readonly TimedEvent<SimEvent>[] {
+    return this.ledger.all();
+  }
+
+  getSummary(): MatchSummary | null {
+    return this.state.summary;
+  }
+}

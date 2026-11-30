@@ -1,0 +1,806 @@
+import type { SeededRng } from '@games/core';
+import {
+  captureRadius,
+  cellToWorldCenter,
+  getCell,
+  setCell,
+  worldToCell,
+  type CapturedCellInfo
+} from './grid';
+import type { SpatialHashGrid } from './spatialHash';
+import {
+  ARENA_SIZE,
+  ARENA_X,
+  ARENA_Y,
+  CELL_WALL,
+  type BallEntity,
+  type CoreEntity,
+  type ProjectileEntity,
+  type RpsRule,
+  type RpsUnitEntity,
+  type TerritoryGridState
+} from './types';
+
+const MIN_AXIS_FRACTION = 0.14;
+
+export function normalizeVelocityWithAntiAxisLock(
+  vx: number,
+  vy: number,
+  speed: number,
+  rng: SeededRng
+): { vx: number; vy: number } {
+  const safeSpeed = Math.max(10, speed);
+  let len = Math.hypot(vx, vy);
+  if (len < 1e-6) {
+    const angle = rng.range(0, Math.PI * 2);
+    vx = Math.cos(angle);
+    vy = Math.sin(angle);
+    len = 1;
+  }
+
+  let nx = (vx / len) * safeSpeed;
+  let ny = (vy / len) * safeSpeed;
+  const minAxis = safeSpeed * MIN_AXIS_FRACTION;
+
+  if (Math.abs(nx) < minAxis) {
+    const sign = nx === 0 ? (rng.next() < 0.5 ? -1 : 1) : Math.sign(nx);
+    nx = sign * (minAxis + rng.range(0.02, 0.08) * safeSpeed);
+  }
+  if (Math.abs(ny) < minAxis) {
+    const sign = ny === 0 ? (rng.next() < 0.5 ? -1 : 1) : Math.sign(ny);
+    ny = sign * (minAxis + rng.range(0.02, 0.08) * safeSpeed);
+  }
+
+  const finalLen = Math.hypot(nx, ny) || 1;
+  return {
+    vx: (nx / finalLen) * safeSpeed,
+    vy: (ny / finalLen) * safeSpeed
+  };
+}
+
+function reflectOffNormal(
+  vx: number,
+  vy: number,
+  nx: number,
+  ny: number,
+  speed: number,
+  rng: SeededRng
+): { vx: number; vy: number } {
+  const dot = vx * nx + vy * ny;
+  if (dot >= 0) {
+    return { vx, vy };
+  }
+  const rx = vx - 2 * dot * nx;
+  const ry = vy - 2 * dot * ny;
+  return normalizeVelocityWithAntiAxisLock(rx, ry, speed, rng);
+}
+
+export interface CoreHitResult {
+  teamSlot: number;
+  teamId: string;
+  attackerSlot: number;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  x: number;
+  y: number;
+  color: string;
+}
+
+export interface BallStepResult {
+  captured: CapturedCellInfo[];
+  coreHits: CoreHitResult[];
+}
+
+export function stepBallOnGrid(
+  ball: BallEntity,
+  grid: TerritoryGridState,
+  cores: readonly CoreEntity[],
+  targetSpeed: number,
+  dt: number,
+  rng: SeededRng
+): BallStepResult {
+  const captured: CapturedCellInfo[] = [];
+  const coreHits: CoreHitResult[] = [];
+
+  const speedVec = normalizeVelocityWithAntiAxisLock(ball.vx, ball.vy, targetSpeed, rng);
+  ball.vx = speedVec.vx;
+  ball.vy = speedVec.vy;
+
+  const totalDist = Math.hypot(ball.vx, ball.vy) * dt;
+  const maxStep = Math.max(1.5, Math.min(ball.radius * 0.45, grid.cellSize * 0.45));
+  const subSteps = Math.max(1, Math.ceil(totalDist / maxStep));
+  const subDt = dt / subSteps;
+
+  const minX = ARENA_X + ball.radius;
+  const maxX = ARENA_X + ARENA_SIZE - ball.radius;
+  const minY = ARENA_Y + ball.radius;
+  const maxY = ARENA_Y + ARENA_SIZE - ball.radius;
+
+  for (let s = 0; s < subSteps; s += 1) {
+    ball.x += ball.vx * subDt;
+    ball.y += ball.vy * subDt;
+
+    if (ball.x < minX) {
+      ball.x = minX;
+      const v = reflectOffNormal(ball.vx, ball.vy, 1, 0, targetSpeed, rng);
+      ball.vx = v.vx;
+      ball.vy = v.vy;
+    } else if (ball.x > maxX) {
+      ball.x = maxX;
+      const v = reflectOffNormal(ball.vx, ball.vy, -1, 0, targetSpeed, rng);
+      ball.vx = v.vx;
+      ball.vy = v.vy;
+    }
+
+    if (ball.y < minY) {
+      ball.y = minY;
+      const v = reflectOffNormal(ball.vx, ball.vy, 0, 1, targetSpeed, rng);
+      ball.vx = v.vx;
+      ball.vy = v.vy;
+    } else if (ball.y > maxY) {
+      ball.y = maxY;
+      const v = reflectOffNormal(ball.vx, ball.vy, 0, -1, targetSpeed, rng);
+      ball.vx = v.vx;
+      ball.vy = v.vy;
+    }
+
+    // Check overlapping grid cells for walls & territory captures
+    const minCol = Math.max(0, Math.floor((ball.x - ball.radius - ARENA_X) / grid.cellSize));
+    const maxCol = Math.min(
+      grid.size - 1,
+      Math.floor((ball.x + ball.radius - ARENA_X) / grid.cellSize)
+    );
+    const minRow = Math.max(0, Math.floor((ball.y - ball.radius - ARENA_Y) / grid.cellSize));
+    const maxRow = Math.min(
+      grid.size - 1,
+      Math.floor((ball.y + ball.radius - ARENA_Y) / grid.cellSize)
+    );
+
+    const rSq = ball.radius * ball.radius;
+    let bouncedThisSubstep = false;
+
+    for (let row = minRow; row <= maxRow; row += 1) {
+      for (let col = minCol; col <= maxCol; col += 1) {
+        const owner = getCell(grid, col, row);
+        const cellX0 = ARENA_X + col * grid.cellSize;
+        const cellY0 = ARENA_Y + row * grid.cellSize;
+        const cellX1 = cellX0 + grid.cellSize;
+        const cellY1 = cellY0 + grid.cellSize;
+
+        const closestX = Math.max(cellX0, Math.min(ball.x, cellX1));
+        const closestY = Math.max(cellY0, Math.min(ball.y, cellY1));
+        const dx = ball.x - closestX;
+        const dy = ball.y - closestY;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq >= rSq) {
+          continue;
+        }
+
+        if (owner === CELL_WALL) {
+          let nx = 0;
+          let ny = 0;
+          if (distSq > 1e-6) {
+            const dist = Math.sqrt(distSq);
+            nx = dx / dist;
+            ny = dy / dist;
+            const overlap = ball.radius - dist;
+            ball.x += nx * overlap;
+            ball.y += ny * overlap;
+          } else {
+            const center = cellToWorldCenter(grid, col, row);
+            const ox = ball.x - center.x;
+            const oy = ball.y - center.y;
+            if (Math.abs(ox) >= Math.abs(oy)) {
+              nx = ox >= 0 ? 1 : -1;
+            } else {
+              ny = oy >= 0 ? 1 : -1;
+            }
+            ball.x += nx * ball.radius * 0.5;
+            ball.y += ny * ball.radius * 0.5;
+          }
+          const v = reflectOffNormal(ball.vx, ball.vy, nx, ny, targetSpeed, rng);
+          ball.vx = v.vx;
+          ball.vy = v.vy;
+          ball.x = Math.max(minX, Math.min(maxX, ball.x));
+          ball.y = Math.max(minY, Math.min(maxY, ball.y));
+          continue;
+        }
+
+        if (owner !== ball.teamSlot) {
+          if (ball.giantTimer > 0) {
+            const pos = cellToWorldCenter(grid, col, row);
+            const swath = captureRadius(grid, pos.x, pos.y, 1.45, ball.teamSlot);
+            for (let i = 0; i < swath.length; i += 1) {
+              captured.push(swath[i]!);
+            }
+          } else {
+            const res = setCell(grid, col, row, ball.teamSlot);
+            if (res.changed) {
+              const pos = cellToWorldCenter(grid, col, row);
+              captured.push({
+                col,
+                row,
+                previous: res.previous,
+                x: pos.x,
+                y: pos.y
+              });
+            }
+          }
+
+          if (ball.pierceTimer <= 0 && !bouncedThisSubstep) {
+            let nx = 0;
+            let ny = 0;
+            if (distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              nx = dx / dist;
+              ny = dy / dist;
+            } else {
+              const center = cellToWorldCenter(grid, col, row);
+              const ox = ball.x - center.x;
+              const oy = ball.y - center.y;
+              if (Math.abs(ox) >= Math.abs(oy)) {
+                nx = ox >= 0 ? 1 : -1;
+              } else {
+                ny = oy >= 0 ? 1 : -1;
+              }
+            }
+            const v = reflectOffNormal(ball.vx, ball.vy, nx, ny, targetSpeed, rng);
+            ball.vx = v.vx;
+            ball.vy = v.vy;
+            bouncedThisSubstep = true;
+          }
+        }
+      }
+    }
+
+    // Capital core collision
+    for (let i = 0; i < cores.length; i += 1) {
+      const core = cores[i]!;
+      if (!core.alive || core.teamSlot === ball.teamSlot) {
+        continue;
+      }
+      const dx = ball.x - core.x;
+      const dy = ball.y - core.y;
+      const minDist = ball.radius + core.radius;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        ball.x = core.x + nx * minDist;
+        ball.y = core.y + ny * minDist;
+        const v = reflectOffNormal(ball.vx, ball.vy, nx, ny, targetSpeed, rng);
+        ball.vx = v.vx;
+        ball.vy = v.vy;
+
+        core.hp = Math.max(0, core.hp - 1);
+        core.hitFlash = 0.16;
+        const destroyed = core.hp <= 0;
+        if (destroyed) {
+          core.alive = false;
+        }
+        coreHits.push({
+          teamSlot: core.teamSlot,
+          teamId: core.teamId,
+          attackerSlot: ball.teamSlot,
+          hp: core.hp,
+          maxHp: core.maxHp,
+          destroyed,
+          x: core.x,
+          y: core.y,
+          color: core.color
+        });
+      }
+    }
+  }
+
+  return { captured, coreHits };
+}
+
+export interface ProjectileStepResult {
+  alive: boolean;
+  captured: CapturedCellInfo[];
+  bombBlast: { x: number; y: number; radius: number; capturedCount: number } | null;
+  coreHit: CoreHitResult | null;
+}
+
+export function stepProjectileOnGrid(
+  proj: ProjectileEntity,
+  grid: TerritoryGridState,
+  cores: readonly CoreEntity[],
+  dt: number
+): ProjectileStepResult {
+  const captured: CapturedCellInfo[] = [];
+  let bombBlast: { x: number; y: number; radius: number; capturedCount: number } | null = null;
+  let coreHit: CoreHitResult | null = null;
+
+  proj.ageSec += dt;
+  const totalDist = Math.hypot(proj.vx, proj.vy) * dt;
+  const maxStep = Math.max(1.5, Math.min(proj.radius * 0.45, grid.cellSize * 0.45));
+  const subSteps = Math.max(1, Math.ceil(totalDist / maxStep));
+  const subDt = dt / subSteps;
+
+  const minX = ARENA_X + proj.radius;
+  const maxX = ARENA_X + ARENA_SIZE - proj.radius;
+  const minY = ARENA_Y + proj.radius;
+  const maxY = ARENA_Y + ARENA_SIZE - proj.radius;
+
+  for (let s = 0; s < subSteps; s += 1) {
+    proj.x += proj.vx * subDt;
+    proj.y += proj.vy * subDt;
+
+    if (proj.x < minX || proj.x > maxX || proj.y < minY || proj.y > maxY) {
+      proj.x = Math.max(minX, Math.min(maxX, proj.x));
+      proj.y = Math.max(minY, Math.min(maxY, proj.y));
+      if (proj.isBomb) {
+        const blast = captureRadius(grid, proj.x, proj.y, 3.2, proj.teamSlot);
+        for (let i = 0; i < blast.length; i += 1) {
+          captured.push(blast[i]!);
+        }
+        bombBlast = {
+          x: proj.x,
+          y: proj.y,
+          radius: 3.2 * grid.cellSize,
+          capturedCount: blast.length
+        };
+      }
+      proj.power = 0;
+      return { alive: false, captured, bombBlast, coreHit };
+    }
+
+    // Capital core check
+    for (let i = 0; i < cores.length; i += 1) {
+      const core = cores[i]!;
+      if (!core.alive || core.teamSlot === proj.teamSlot) {
+        continue;
+      }
+      const dx = proj.x - core.x;
+      const dy = proj.y - core.y;
+      const minDist = proj.radius + core.radius;
+      if (dx * dx + dy * dy <= minDist * minDist) {
+        const dmg = Math.max(1, Math.min(core.hp, proj.power));
+        core.hp = Math.max(0, core.hp - dmg);
+        core.hitFlash = 0.18;
+        const destroyed = core.hp <= 0;
+        if (destroyed) {
+          core.alive = false;
+        }
+        coreHit = {
+          teamSlot: core.teamSlot,
+          teamId: core.teamId,
+          attackerSlot: proj.teamSlot,
+          hp: core.hp,
+          maxHp: core.maxHp,
+          destroyed,
+          x: core.x,
+          y: core.y,
+          color: core.color
+        };
+        if (proj.isBomb) {
+          const blast = captureRadius(grid, proj.x, proj.y, 3.2, proj.teamSlot);
+          for (let j = 0; j < blast.length; j += 1) {
+            captured.push(blast[j]!);
+          }
+          bombBlast = {
+            x: proj.x,
+            y: proj.y,
+            radius: 3.2 * grid.cellSize,
+            capturedCount: blast.length
+          };
+        }
+        proj.power = 0;
+        return { alive: false, captured, bombBlast, coreHit };
+      }
+    }
+
+    const { col, row } = worldToCell(grid, proj.x, proj.y);
+    const owner = getCell(grid, col, row);
+
+    if (owner === CELL_WALL) {
+      if (proj.isBomb) {
+        const blast = captureRadius(grid, proj.x, proj.y, 3.2, proj.teamSlot);
+        for (let i = 0; i < blast.length; i += 1) {
+          captured.push(blast[i]!);
+        }
+        bombBlast = {
+          x: proj.x,
+          y: proj.y,
+          radius: 3.2 * grid.cellSize,
+          capturedCount: blast.length
+        };
+      }
+      proj.power = 0;
+      return { alive: false, captured, bombBlast, coreHit };
+    }
+
+    if (owner !== proj.teamSlot) {
+      if (proj.isBomb) {
+        const blast = captureRadius(grid, proj.x, proj.y, 3.2, proj.teamSlot);
+        for (let i = 0; i < blast.length; i += 1) {
+          captured.push(blast[i]!);
+        }
+        bombBlast = {
+          x: proj.x,
+          y: proj.y,
+          radius: 3.2 * grid.cellSize,
+          capturedCount: blast.length
+        };
+        proj.power = 0;
+        return { alive: false, captured, bombBlast, coreHit };
+      }
+
+      const res = setCell(grid, col, row, proj.teamSlot);
+      if (res.changed) {
+        const pos = cellToWorldCenter(grid, col, row);
+        captured.push({
+          col,
+          row,
+          previous: res.previous,
+          x: pos.x,
+          y: pos.y
+        });
+      }
+      proj.power -= 1;
+
+      if (proj.power >= 3) {
+        const neighbors = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ] as const;
+        for (let n = 0; n < neighbors.length && proj.power > 0; n += 1) {
+          const nc = col + neighbors[n]![0];
+          const nr = row + neighbors[n]![1];
+          const nRes = setCell(grid, nc, nr, proj.teamSlot);
+          if (nRes.changed) {
+            const nPos = cellToWorldCenter(grid, nc, nr);
+            captured.push({
+              col: nc,
+              row: nr,
+              previous: nRes.previous,
+              x: nPos.x,
+              y: nPos.y
+            });
+            proj.power -= 1;
+          }
+        }
+      }
+
+      if (proj.power <= 0) {
+        return { alive: false, captured, bombBlast, coreHit };
+      }
+    }
+  }
+
+  return { alive: proj.power > 0, captured, bombBlast, coreHit };
+}
+
+/**
+ * Cyclic RPS dominance: 1 (Taş) beats 3 (Makas), 3 (Makas) beats 2 (Kağıt), 2 (Kağıt) beats 1 (Taş).
+ */
+export function rpsBeats(attackerSlot: number, defenderSlot: number): boolean {
+  return (
+    (attackerSlot === 1 && defenderSlot === 3) ||
+    (attackerSlot === 3 && defenderSlot === 2) ||
+    (attackerSlot === 2 && defenderSlot === 1)
+  );
+}
+
+export interface RpsStepResult {
+  captured: CapturedCellInfo[];
+  conversions: Array<{
+    winnerSlot: number;
+    loserSlot: number;
+    x: number;
+    y: number;
+    color: string;
+  }>;
+  eliminations: Array<{
+    winnerSlot: number;
+    loserSlot: number;
+    x: number;
+    y: number;
+    color: string;
+  }>;
+}
+
+export function stepRpsUnits(
+  units: RpsUnitEntity[],
+  spatialHash: SpatialHashGrid<RpsUnitEntity>,
+  grid: TerritoryGridState,
+  unitSpeed: number,
+  rpsRule: RpsRule,
+  endgameSurge: boolean,
+  dt: number,
+  rng: SeededRng
+): RpsStepResult {
+  const captured: CapturedCellInfo[] = [];
+  const conversions: RpsStepResult['conversions'] = [];
+  const eliminations: RpsStepResult['eliminations'] = [];
+
+  spatialHash.clear();
+  for (let i = 0; i < units.length; i += 1) {
+    spatialHash.insert(units[i]!);
+  }
+
+  const nearby: RpsUnitEntity[] = [];
+  const chaseSpeed = unitSpeed * (endgameSurge ? 1.22 : 1.0);
+  const steerRadius = 240;
+  const minX = ARENA_X + 16;
+  const maxX = ARENA_X + ARENA_SIZE - 16;
+  const minY = ARENA_Y + 16;
+  const maxY = ARENA_Y + ARENA_SIZE - 16;
+
+  // Steering & movement pass
+  for (let i = 0; i < units.length; i += 1) {
+    const u = units[i]!;
+    if (u.convertFlash > 0) {
+      u.convertFlash = Math.max(0, u.convertFlash - dt);
+    }
+
+    spatialHash.query(u.x, u.y, steerRadius, nearby);
+
+    let nearestPrey: RpsUnitEntity | null = null;
+    let nearestPreyDistSq = Infinity;
+    let nearestPred: RpsUnitEntity | null = null;
+    let nearestPredDistSq = Infinity;
+    let sepX = 0;
+    let sepY = 0;
+
+    for (let j = 0; j < nearby.length; j += 1) {
+      const other = nearby[j]!;
+      if (other === u) {
+        continue;
+      }
+      const dx = other.x - u.x;
+      const dy = other.y - u.y;
+      const dSq = dx * dx + dy * dy;
+
+      if (other.teamSlot === u.teamSlot) {
+        const minSep = (u.radius + other.radius) * 1.35;
+        if (dSq > 0.01 && dSq < minSep * minSep) {
+          const d = Math.sqrt(dSq);
+          const push = (minSep - d) / minSep;
+          sepX -= (dx / d) * push;
+          sepY -= (dy / d) * push;
+        }
+      } else if (rpsBeats(u.teamSlot, other.teamSlot)) {
+        if (dSq < nearestPreyDistSq) {
+          nearestPreyDistSq = dSq;
+          nearestPrey = other;
+        }
+      } else if (rpsBeats(other.teamSlot, u.teamSlot)) {
+        if (dSq < nearestPredDistSq) {
+          nearestPredDistSq = dSq;
+          nearestPred = other;
+        }
+      }
+    }
+
+    // Fallback global prey lookup if local spatial bucket is empty
+    if (!nearestPrey) {
+      for (let j = 0; j < units.length; j += 1) {
+        const other = units[j]!;
+        if (other.teamSlot === u.teamSlot || !rpsBeats(u.teamSlot, other.teamSlot)) {
+          continue;
+        }
+        const dx = other.x - u.x;
+        const dy = other.y - u.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < nearestPreyDistSq) {
+          nearestPreyDistSq = dSq;
+          nearestPrey = other;
+        }
+      }
+    }
+
+    let dirX = 0;
+    let dirY = 0;
+
+    if (nearestPrey) {
+      const d = Math.sqrt(nearestPreyDistSq) || 1;
+      dirX += ((nearestPrey.x - u.x) / d) * 1.25;
+      dirY += ((nearestPrey.y - u.y) / d) * 1.25;
+    }
+
+    if (nearestPred && nearestPredDistSq < 185 * 185) {
+      const d = Math.sqrt(nearestPredDistSq) || 1;
+      const fearWeight = d < 95 ? 1.55 : 0.95;
+      dirX -= ((nearestPred.x - u.x) / d) * fearWeight;
+      dirY -= ((nearestPred.y - u.y) / d) * fearWeight;
+    }
+
+    // Mild arena boundary repulsion so fleeing units slide along walls instead of corner-locking
+    const wallMargin = 48;
+    if (u.x - ARENA_X < wallMargin) dirX += 0.65;
+    if (ARENA_X + ARENA_SIZE - u.x < wallMargin) dirX -= 0.65;
+    if (u.y - ARENA_Y < wallMargin) dirY += 0.65;
+    if (ARENA_Y + ARENA_SIZE - u.y < wallMargin) dirY -= 0.65;
+
+    dirX += sepX * 0.9 + rng.range(-0.12, 0.12);
+    dirY += sepY * 0.9 + rng.range(-0.12, 0.12);
+
+    const dirLen = Math.hypot(dirX, dirY);
+    const targetSpeed = nearestPrey ? chaseSpeed : unitSpeed * 0.9;
+    let desiredVx = u.vx;
+    let desiredVy = u.vy;
+    if (dirLen > 1e-4) {
+      desiredVx = (dirX / dirLen) * targetSpeed;
+      desiredVy = (dirY / dirLen) * targetSpeed;
+    }
+
+    const blend = Math.min(1, dt * 8.5);
+    u.vx += (desiredVx - u.vx) * blend;
+    u.vy += (desiredVy - u.vy) * blend;
+    const vLen = Math.hypot(u.vx, u.vy) || 1;
+    u.vx = (u.vx / vLen) * targetSpeed;
+    u.vy = (u.vy / vLen) * targetSpeed;
+
+    // 2 substeps + CELL_WALL AABB resolution
+    for (let s = 0; s < 2; s += 1) {
+      u.x += u.vx * (dt * 0.5);
+      u.y += u.vy * (dt * 0.5);
+
+      if (u.x < minX) {
+        u.x = minX;
+        u.vx = Math.abs(u.vx);
+      } else if (u.x > maxX) {
+        u.x = maxX;
+        u.vx = -Math.abs(u.vx);
+      }
+      if (u.y < minY) {
+        u.y = minY;
+        u.vy = Math.abs(u.vy);
+      } else if (u.y > maxY) {
+        u.y = maxY;
+        u.vy = -Math.abs(u.vy);
+      }
+
+      const cMin = Math.max(0, Math.floor((u.x - u.radius - ARENA_X) / grid.cellSize));
+      const cMax = Math.min(grid.size - 1, Math.floor((u.x + u.radius - ARENA_X) / grid.cellSize));
+      const rMin = Math.max(0, Math.floor((u.y - u.radius - ARENA_Y) / grid.cellSize));
+      const rMax = Math.min(grid.size - 1, Math.floor((u.y + u.radius - ARENA_Y) / grid.cellSize));
+      const rSq = u.radius * u.radius;
+
+      for (let r = rMin; r <= rMax; r += 1) {
+        for (let c = cMin; c <= cMax; c += 1) {
+          if (getCell(grid, c, r) !== CELL_WALL) {
+            continue;
+          }
+          const cx0 = ARENA_X + c * grid.cellSize;
+          const cy0 = ARENA_Y + r * grid.cellSize;
+          const closestX = Math.max(cx0, Math.min(u.x, cx0 + grid.cellSize));
+          const closestY = Math.max(cy0, Math.min(u.y, cy0 + grid.cellSize));
+          const dx = u.x - closestX;
+          const dy = u.y - closestY;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < rSq) {
+            if (distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              const nx = dx / dist;
+              const ny = dy / dist;
+              u.x += nx * (u.radius - dist);
+              u.y += ny * (u.radius - dist);
+              const dot = u.vx * nx + u.vy * ny;
+              if (dot < 0) {
+                u.vx -= 1.6 * dot * nx;
+                u.vy -= 1.6 * dot * ny;
+              }
+            } else {
+              const center = cellToWorldCenter(grid, c, r);
+              const ox = u.x - center.x;
+              const oy = u.y - center.y;
+              if (Math.abs(ox) >= Math.abs(oy)) {
+                u.x += (ox >= 0 ? 1 : -1) * u.radius;
+              } else {
+                u.y += (oy >= 0 ? 1 : -1) * u.radius;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Paint territory cell underneath unit
+    const cellCoord = worldToCell(grid, u.x, u.y);
+    const res = setCell(grid, cellCoord.col, cellCoord.row, u.teamSlot);
+    if (res.changed) {
+      const pos = cellToWorldCenter(grid, cellCoord.col, cellCoord.row);
+      captured.push({
+        col: cellCoord.col,
+        row: cellCoord.row,
+        previous: res.previous,
+        x: pos.x,
+        y: pos.y
+      });
+    }
+  }
+
+  // Rebuild hash with post-step positions for exact contact resolution
+  spatialHash.clear();
+  for (let i = 0; i < units.length; i += 1) {
+    spatialHash.insert(units[i]!);
+  }
+
+  const eliminatedSet = new Set<RpsUnitEntity>();
+  const contactRadius = 36;
+
+  for (let i = 0; i < units.length; i += 1) {
+    const a = units[i]!;
+    if (eliminatedSet.has(a)) {
+      continue;
+    }
+    spatialHash.query(a.x, a.y, contactRadius, nearby);
+    for (let j = 0; j < nearby.length; j += 1) {
+      const b = nearby[j]!;
+      if (b === a || eliminatedSet.has(b)) {
+        continue;
+      }
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const hitDist = a.radius + b.radius;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > hitDist * hitDist) {
+        continue;
+      }
+
+      if (rpsBeats(a.teamSlot, b.teamSlot)) {
+        if (rpsRule === 'conversion') {
+          const prevSlot = b.teamSlot;
+          b.teamSlot = a.teamSlot;
+          b.teamId = a.teamId;
+          b.color = a.color;
+          b.accentColor = a.accentColor;
+          b.avatarUrl = a.avatarUrl;
+          b.emblem = a.emblem;
+          b.convertFlash = 0.28;
+          conversions.push({
+            winnerSlot: a.teamSlot,
+            loserSlot: prevSlot,
+            x: b.x,
+            y: b.y,
+            color: a.color
+          });
+        } else {
+          eliminatedSet.add(b);
+          eliminations.push({
+            winnerSlot: a.teamSlot,
+            loserSlot: b.teamSlot,
+            x: b.x,
+            y: b.y,
+            color: a.color
+          });
+        }
+      }
+
+      // Soft separation
+      const dist = Math.sqrt(dSq) || 1;
+      const overlap = (hitDist - dist) * 0.45;
+      if (overlap > 0) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        a.x = Math.max(minX, Math.min(maxX, a.x - nx * overlap));
+        a.y = Math.max(minY, Math.min(maxY, a.y - ny * overlap));
+        b.x = Math.max(minX, Math.min(maxX, b.x + nx * overlap));
+        b.y = Math.max(minY, Math.min(maxY, b.y + ny * overlap));
+      }
+    }
+  }
+
+  if (eliminatedSet.size > 0) {
+    let writeIdx = 0;
+    for (let i = 0; i < units.length; i += 1) {
+      const u = units[i]!;
+      if (!eliminatedSet.has(u)) {
+        units[writeIdx] = u;
+        writeIdx += 1;
+      }
+    }
+    units.length = writeIdx;
+  }
+
+  return { captured, conversions, eliminations };
+}
