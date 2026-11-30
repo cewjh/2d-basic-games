@@ -148,7 +148,7 @@ export class RingEscapeEngine {
     return this.phase === 'finished';
   }
 
-  stepFixedTick(): void {
+  private stepFixedTick(): void {
     if (this.isFinished()) {
       return;
     }
@@ -160,6 +160,7 @@ export class RingEscapeEngine {
 
     let maxEstSpeed = 0;
     let minBallRadius = MAX_BALL_RADIUS;
+    let maxActiveRadius = DEFAULT_BALL_RADIUS;
     let hasActiveBall = false;
 
     for (const ball of this.balls) {
@@ -174,6 +175,9 @@ export class RingEscapeEngine {
       if (ball.radius < minBallRadius) {
         minBallRadius = ball.radius;
       }
+      if (ball.radius > maxActiveRadius) {
+        maxActiveRadius = ball.radius;
+      }
     }
 
     const maxDisp = Math.max(3, Math.min(minBallRadius * 0.4, rules.ringThickness * 0.45));
@@ -182,7 +186,7 @@ export class RingEscapeEngine {
       : 1;
     const subDt = dt / substeps;
 
-    const minAllowedInner = Math.max(MIN_INNER_RADIUS, minBallRadius * 2.4 + 28);
+    const minAllowedInner = Math.max(MIN_INNER_RADIUS, maxActiveRadius * 2.4 + 28);
 
     for (let s = 0; s < substeps; s += 1) {
       if (this.isFinished()) {
@@ -190,6 +194,24 @@ export class RingEscapeEngine {
       }
 
       stepRings(this.rings, subDt, rules, minAllowedInner);
+
+      if (this.scenario.bounceRule === 'grow' && rules.shrinkRings) {
+        const activeRing = this.rings.find((r) => !r.broken) ?? this.rings[this.rings.length - 1];
+        if (activeRing) {
+          const cap = Math.min(MAX_BALL_RADIUS, computeGapChord(activeRing) * 0.44);
+          for (const ball of this.balls) {
+            if (!ball.active) {
+              continue;
+            }
+            const baseR =
+              this.scenario.racers.find((r) => r.id === ball.racerId)?.radius ?? DEFAULT_BALL_RADIUS;
+            const effectiveCap = Math.max(baseR, cap);
+            if (ball.radius > effectiveCap) {
+              ball.radius = Number(effectiveCap.toFixed(2));
+            }
+          }
+        }
+      }
 
       const currentBalls = this.balls.slice();
       for (const ball of currentBalls) {

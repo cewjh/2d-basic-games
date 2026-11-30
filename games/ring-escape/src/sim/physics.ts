@@ -183,10 +183,6 @@ export function stepBallSingleSubstep(
       }
     }
 
-    if (hitLip) {
-      continue;
-    }
-
     // 2. Re-evaluate after possible position changes
     dx = ball.x - centerX;
     dy = ball.y - centerY;
@@ -202,6 +198,10 @@ export function stepBallSingleSubstep(
       ) {
         crossedRingIds.push(ring.id);
       }
+      continue;
+    }
+
+    if (hitLip) {
       continue;
     }
 

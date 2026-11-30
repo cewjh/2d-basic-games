@@ -114,6 +114,15 @@ function bootstrap(): void {
       void trackStore.updateTrackConfig(args.trackId, args.config, args.onsetsSec);
     }
   };
+  const cancelPendingTrackConfig = (trackId: string): void => {
+    if (pendingPersistArgs?.trackId === trackId) {
+      if (pendingPersistTimer !== null) {
+        clearTimeout(pendingPersistTimer);
+        pendingPersistTimer = null;
+      }
+      pendingPersistArgs = null;
+    }
+  };
   window.addEventListener('pagehide', flushPendingTrackConfig);
 
   const ensureDecodedTrack = async (
@@ -275,6 +284,11 @@ function bootstrap(): void {
       onLiveVisualUpdate: (racers, themeId) => {
         applyLiveVisuals(racers, themeId);
       },
+      onLiveAudioUpdate: (melodyId, timbre) => {
+        currentScenario.melodyId = melodyId;
+        currentScenario.timbre = timbre;
+        soundMap.configure(melodyId, timbre);
+      },
       onSaveCustomScenario: (scenario) => {
         const nextToSave = cloneScenario(scenario);
         if (findPreset(nextToSave.id)) {
@@ -381,24 +395,60 @@ function bootstrap(): void {
             trimStartSec: config.trimStartSec,
             trimEndSec: config.trimEndSec
           });
+
+          if (currentScenario.customAudioId === trackId) {
+            soundMap.updateCustomTrackConfig(config, target.onsetsSec);
+          }
+          controls.setAudioTracks(audioTracks, currentScenario.customAudioId);
+
+          pendingPersistArgs = {
+            trackId,
+            config: { ...config },
+            onsetsSec: [...target.onsetsSec]
+          };
+          if (pendingPersistTimer !== null) {
+            clearTimeout(pendingPersistTimer);
+          }
+          pendingPersistTimer = setTimeout(() => {
+            flushPendingTrackConfig();
+          }, 60);
+          return;
         }
 
         if (currentScenario.customAudioId === trackId) {
-          soundMap.updateCustomTrackConfig(config, target.onsetsSec);
+          soundMap.updateCustomTrackConfig(config);
         }
         controls.setAudioTracks(audioTracks, currentScenario.customAudioId);
 
-        pendingPersistArgs = {
-          trackId,
-          config: { ...config },
-          onsetsSec: [...target.onsetsSec]
-        };
-        if (pendingPersistTimer !== null) {
-          clearTimeout(pendingPersistTimer);
-        }
-        pendingPersistTimer = setTimeout(() => {
-          flushPendingTrackConfig();
-        }, 60);
+        void (async () => {
+          const stored = await trackStore.getTrack(trackId);
+          if (!stored || !audioTracks.some((t) => t.id === trackId)) {
+            return;
+          }
+          const decoded = await ensureDecodedTrack(stored);
+          if (!decoded) {
+            return;
+          }
+          const latestTarget = audioTracks.find((t) => t.id === trackId);
+          if (!latestTarget) {
+            return;
+          }
+          latestTarget.onsetsSec = detectOnsets(decoded.mono, decoded.sampleRate, {
+            sensitivity: latestTarget.config.sensitivity,
+            trimStartSec: latestTarget.config.trimStartSec,
+            trimEndSec: latestTarget.config.trimEndSec
+          });
+
+          if (currentScenario.customAudioId === trackId) {
+            soundMap.setCustomTrack(decoded.buffer, latestTarget.onsetsSec, latestTarget.config);
+          }
+          controls.setAudioTracks(audioTracks, currentScenario.customAudioId);
+          await trackStore.updateTrackConfig(
+            trackId,
+            latestTarget.config,
+            latestTarget.onsetsSec
+          );
+        })();
       },
       onPreviewCustomAudio: (trackId) => {
         void (async () => {
@@ -411,6 +461,8 @@ function bootstrap(): void {
       },
       onDeleteCustomAudio: (trackId) => {
         void (async () => {
+          activeTrackRequestId += 1;
+          cancelPendingTrackConfig(trackId);
           flushPendingTrackConfig();
           audioTracks = await trackStore.deleteTrack(trackId);
           decodedCache.delete(trackId);
@@ -448,9 +500,7 @@ function bootstrap(): void {
       const safeFps = Math.max(1, fps);
       const dt = 1 / safeFps;
       const ticksPerFrame = Math.max(1, Math.round(SIM_HZ / safeFps));
-      for (let i = 0; i < ticksPerFrame; i += 1) {
-        engine.stepFixedTick();
-      }
+      engine.stepTicks(ticksPerFrame);
       const events = engine.drainEvents();
       const state = engine.getState();
       fx.consumeEvents(events, state);

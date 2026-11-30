@@ -156,7 +156,7 @@ describe('ring-escape physics, modes, bounce rules, and invariants', () => {
     const engine = new RingEscapeEngine(scenario);
 
     for (let i = 0; i < 120 * 12; i += 1) {
-      engine.stepFixedTick();
+      engine.stepTicks(1);
       const state = engine.getState();
       if (state.phase === 'finished') {
         break;
@@ -445,6 +445,131 @@ describe('ring-escape physics, modes, bounce rules, and invariants', () => {
         expect(Number.isFinite(b.y)).toBe(true);
         expect(Number.isFinite(b.vx)).toBe(true);
         expect(Number.isFinite(b.vy)).toBe(true);
+      }
+    }
+  });
+
+  it('advances tick, elapsedSec, and EventLedger timestamps via stepTicks', () => {
+    const scenario = makeScenario({
+      mode: 'escape',
+      bounceRule: 'classic',
+      rules: makeRules({
+        ringCount: 2,
+        gapAngleDeg: 36,
+        rotationSpeedDeg: 60,
+        gravity: 500,
+        maxDurationSec: 30
+      })
+    });
+    const engine = new RingEscapeEngine(scenario);
+    engine.stepTicks(60);
+
+    const state = engine.getState();
+    const events = engine.allEvents();
+    expect(state.tick).toBe(60);
+    expect(state.elapsedSec).toBeCloseTo(0.5, 5);
+    expect(events.length).toBeGreaterThan(0);
+    for (const ev of events) {
+      expect(ev.tick).toBeGreaterThan(0);
+      expect(ev.timeSec).toBeGreaterThan(0);
+    }
+  });
+
+  it('registers outward escape (crossedRingIds) even when grazing a gap lip cap outward', () => {
+    const rng = createRng(17);
+    const rules = makeRules({
+      ringThickness: 16,
+      gapAngleDeg: 60,
+      rotationSpeedDeg: 0,
+      gravity: 0
+    });
+    const ring: RingEntity = {
+      id: 1,
+      index: 0,
+      radius: 220,
+      thickness: 16,
+      gapAngle: 0,
+      gapWidthRad: Math.PI / 3, // gap spans -30 deg to +30 deg
+      oppositeGap: false,
+      angularVel: 0,
+      broken: false,
+      hitFlash: 0
+    };
+    const capAngle = Math.PI / 6; // +30 deg lip
+    const h = ring.thickness * 0.5; // 8
+    const capX = ARENA_CENTER_X + ring.radius * Math.cos(capAngle);
+    const capY = ARENA_CENTER_Y + ring.radius * Math.sin(capAngle);
+
+    // Position ball slightly inside gap & overlapping lip cap outward-side while moving outward across outerEdge (228)
+    const startAngle = 0.44; // ~25.2 deg, strictly inside gap (< 30 deg)
+    const startDist = 226.5; // prevDist < outerEdge (228)
+    const ball: BallEntity = {
+      id: 1,
+      racerId: 'r1',
+      label: 'Graze',
+      color: '#22D3EE',
+      hpDisplay: 'center',
+      x: ARENA_CENTER_X + startDist * Math.cos(startAngle),
+      y: ARENA_CENTER_Y + startDist * Math.sin(startAngle),
+      vx: Math.cos(startAngle) * 480,
+      vy: Math.sin(startAngle) * 480,
+      radius: 16,
+      active: true,
+      escaped: false,
+      eliminated: false,
+      ringsCleared: 0,
+      bounces: 0,
+      hitFlash: 0,
+      isClone: false
+    };
+
+    // Confirm initial setup actually overlaps the cap while moving away from it (vn >= 0)
+    expect(Math.hypot(ball.x - capX, ball.y - capY)).toBeLessThan(ball.radius + h);
+
+    const out = stepBallSubstepped(
+      ball,
+      [ring],
+      1 / 120,
+      ARENA_CENTER_X,
+      ARENA_CENTER_Y,
+      rules,
+      rng,
+      false
+    );
+
+    expect(out.crossedRingIds).toContain(ring.id);
+  });
+
+  it('keeps grow ball radius within shrinking gap chord cap to prevent jams', () => {
+    const scenario = makeScenario({
+      mode: 'escape',
+      bounceRule: 'grow',
+      racers: [{ id: 'r1', label: 'GrowShrink', color: '#22D3EE', radius: 12 }],
+      rules: makeRules({
+        ringCount: 3,
+        gapAngleDeg: 28,
+        rotationSpeedDeg: 45,
+        shrinkRings: true,
+        shrinkRatePxPerSec: 25,
+        gravity: 520,
+        maxDurationSec: 25
+      })
+    });
+    const engine = new RingEscapeEngine(scenario);
+
+    for (let i = 0; i < 120 * 10; i += 1) {
+      engine.stepTicks(1);
+      const state = engine.getState();
+      if (state.phase === 'finished') {
+        break;
+      }
+      const activeRing =
+        state.rings.find((r) => !r.broken) ?? state.rings[state.rings.length - 1]!;
+      const cap = Math.max(12, Math.min(MAX_BALL_RADIUS, computeGapChord(activeRing) * 0.44));
+      for (const ball of state.balls) {
+        if (ball.active) {
+          expect(ball.radius).toBeLessThanOrEqual(cap + 0.02);
+        }
       }
     }
   });

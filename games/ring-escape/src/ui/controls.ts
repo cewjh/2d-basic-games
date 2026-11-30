@@ -170,6 +170,7 @@ export interface ControlsCallbacks {
   onSetSpeed: (speed: number) => void;
   onApplyScenario: (scenario: ScenarioConfig) => void;
   onLiveVisualUpdate: (racers: RacerConfig[], themeId: ThemeId) => void;
+  onLiveAudioUpdate?: (melodyId: MelodyId, timbre: NoteTimbre) => void;
   onSaveCustomScenario: (scenario: ScenarioConfig) => void;
   onDeleteCustomScenario: (scenarioId: string) => void;
   onSelectCustomAudio?: (trackId: string | undefined) => void;
@@ -627,6 +628,7 @@ export class RingEscapeControls {
       this.draft.melodyId,
       (val) => {
         this.draft.melodyId = val as MelodyId;
+        this.callbacks.onLiveAudioUpdate?.(this.draft.melodyId, this.draft.timbre);
       }
     );
 
@@ -639,6 +641,7 @@ export class RingEscapeControls {
       this.draft.timbre,
       (val) => {
         this.draft.timbre = val as NoteTimbre;
+        this.callbacks.onLiveAudioUpdate?.(this.draft.melodyId, this.draft.timbre);
       }
     );
 
@@ -845,6 +848,11 @@ export class RingEscapeControls {
     emblemBtn.className = 're-btn';
     emblemBtn.append(createIcon('spark', 14), document.createTextNode('Örnek Amblem'));
     emblemBtn.addEventListener('click', () => {
+      const prevUrl = this.objectUrls.get(racer.id);
+      if (prevUrl) {
+        URL.revokeObjectURL(prevUrl);
+        this.objectUrls.delete(racer.id);
+      }
       racer.avatarUrl = createProceduralEmblemDataUrl(racer.label, racer.color);
       this.callbacks.onLiveVisualUpdate(
         this.draft.racers.map((r) => ({ ...r })),
