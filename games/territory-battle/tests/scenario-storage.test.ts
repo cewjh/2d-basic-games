@@ -1,0 +1,80 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { cloneScenario, normalizeScenario, type ScenarioConfig } from '../src/sim';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SCENARIOS_DIR = path.resolve(__dirname, '../scenarios');
+
+function loadPreset(filename: string): ScenarioConfig {
+  const raw = fs.readFileSync(path.join(SCENARIOS_DIR, filename), 'utf8');
+  return JSON.parse(raw) as ScenarioConfig;
+}
+
+describe('territory-battle scenario normalization', () => {
+  it('validates and preserves all 4 built-in presets', () => {
+    for (const file of [
+      'classic-pong-wars.json',
+      'quad-cannon-wheel.json',
+      'rps-showdown.json',
+      'underdog-comeback.json'
+    ]) {
+      const preset = loadPreset(file);
+      const res = normalizeScenario(preset);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.scenario.gameMode).toBe(preset.gameMode);
+        expect(res.scenario.rules.gridSize).toBe(preset.rules.gridSize);
+        expect(res.scenario.teams.length).toBe(preset.teams.length);
+      }
+    }
+  });
+
+  it('clamps out-of-range parameters, rejects invalid payloads, and enforces 3 teams in rps-arena', () => {
+    expect(normalizeScenario(null).ok).toBe(false);
+    expect(normalizeScenario({ teams: [] }).ok).toBe(false);
+
+    const res = normalizeScenario({
+      id: 'clamped',
+      name: 'Clamped Test',
+      gameMode: 'rps-arena',
+      seed: -50,
+      themeId: 'unknown-theme',
+      teams: [
+        { label: 'A', color: 'not-hex', emblem: 'crown' },
+        { label: 'B', color: '#112233', emblem: 'bolt' }
+      ],
+      rules: {
+        gridSize: 99,
+        dominationPct: 10,
+        maxDurationSec: 999,
+        unitsPerTeam: 5
+      }
+    });
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.scenario.teams).toHaveLength(3);
+      expect(res.scenario.teams[0]!.emblem).toBe('rock');
+      expect(res.scenario.teams[1]!.emblem).toBe('paper');
+      expect(res.scenario.teams[2]!.emblem).toBe('scissors');
+      expect(res.scenario.rules.gridSize).toBe(32);
+      expect(res.scenario.rules.dominationPct).toBe(70);
+      expect(res.scenario.rules.maxDurationSec).toBe(180);
+      expect(res.scenario.rules.unitsPerTeam).toBe(10);
+      expect(res.scenario.seed).toBe(1);
+    }
+  });
+
+  it('deep-clones scenarios without aliasing nested teams or rules', () => {
+    const preset = loadPreset('classic-pong-wars.json');
+    const copy = cloneScenario(preset);
+    copy.teams[0]!.label = 'Modified';
+    copy.rules.ballSpeed = 900;
+
+    expect(preset.teams[0]!.label).toBe('Kızıl');
+    expect(preset.rules.ballSpeed).toBe(540);
+  });
+});

@@ -123,6 +123,7 @@ export class TerritoryBattleEngine {
   private state!: SimState;
   private entityCounter = 0;
   private powerupSpawnTimer = 0;
+  private initialShareById: Record<string, number> = {};
 
   constructor(initialScenario: ScenarioConfig) {
     const normalized = normalizeScenario(initialScenario);
@@ -349,6 +350,10 @@ export class TerritoryBattleEngine {
     };
 
     this.syncStats();
+    this.initialShareById = {};
+    for (const team of teams) {
+      this.initialShareById[team.id] = this.state.stats[team.id]?.sharePct ?? 0;
+    }
   }
 
   private collectOwnedSpawnCoords(
@@ -999,7 +1004,12 @@ export class TerritoryBattleEngine {
         }
       }
 
-      if (top.sharePct >= this.state.dominationPct) {
+      const initialShare = this.initialShareById[top.teamId] ?? 0;
+      const effectiveDomination = Math.min(
+        98,
+        Math.max(this.state.dominationPct, initialShare + 8)
+      );
+      if (top.sharePct >= effectiveDomination) {
         this.finishMatch(top, 'domination', standings);
         return;
       }

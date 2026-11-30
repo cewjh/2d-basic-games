@@ -1,0 +1,316 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRng } from '@games/core';
+import { describe, expect, it } from 'vitest';
+import {
+  ARENA_SIZE,
+  ARENA_X,
+  ARENA_Y,
+  CELL_WALL,
+  MAX_BALLS,
+  MAX_PROJECTILES,
+  MAX_STORED_AMMO,
+  SIM_HZ,
+  TerritoryBattleEngine,
+  cellToWorldCenter,
+  createGrid,
+  getCell,
+  normalizeVelocityWithAntiAxisLock,
+  rpsBeats,
+  setCell,
+  stepBallOnGrid,
+  worldToCell,
+  type BallEntity,
+  type ScenarioConfig
+} from '../src/sim';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SCENARIOS_DIR = path.resolve(__dirname, '../scenarios');
+
+function loadPreset(filename: string): ScenarioConfig {
+  const raw = fs.readFileSync(path.join(SCENARIOS_DIR, filename), 'utf8');
+  return JSON.parse(raw) as ScenarioConfig;
+}
+
+describe('territory-battle mechanics, anti-tunneling, and caps', () => {
+  it('prevents 2200 px/s ball from tunneling through a 1-cell CELL_WALL barrier', () => {
+    const grid = createGrid(32, 'split', 2);
+    const wallCol = 16;
+    for (let r = 0; r < grid.size; r += 1) {
+      grid.cells[r * grid.size + wallCol] = CELL_WALL;
+    }
+
+    const rng = createRng(9911);
+    const startCenter = cellToWorldCenter(grid, 14, 16);
+    const ball: BallEntity = {
+      id: 'fast-ball',
+      teamId: 'team-1',
+      teamSlot: 1,
+      label: 'Test',
+      color: '#FF4D2E',
+      hpDisplay: 'badge',
+      emblem: 'none',
+      x: startCenter.x,
+      y: startCenter.y,
+      vx: 2200,
+      vy: 140,
+      radius: 16,
+      baseRadius: 16,
+      baseSpeed: 2200,
+      pierceTimer: 0,
+      giantTimer: 0,
+      trail: []
+    };
+
+    const wallLeftX = ARENA_X + wallCol * grid.cellSize;
+    for (let i = 0; i < 60; i += 1) {
+      stepBallOnGrid(ball, grid, [], 2200, 1 / SIM_HZ, rng);
+      expect(ball.x + ball.radius).toBeLessThanOrEqual(wallLeftX + 1.5);
+    }
+  });
+
+  it('prevents axis-locked vertical/horizontal loops via minimum perpendicular velocity nudge', () => {
+    const rng = createRng(4242);
+    const fixed = normalizeVelocityWithAntiAxisLock(0.0001, 540, 540, rng);
+    expect(Math.abs(fixed.vx)).toBeGreaterThanOrEqual(540 * 0.14);
+    expect(Math.abs(fixed.vy)).toBeGreaterThanOrEqual(540 * 0.14);
+    expect(Math.hypot(fixed.vx, fixed.vy)).toBeCloseTo(540, 3);
+  });
+
+  it('enforces MAX_PROJECTILES = 160, storedAmmo <= 2048, Heavy Shell condensation, and anti-hoard forced release', () => {
+    const quad = loadPreset('quad-cannon-wheel.json');
+    const engine = new TerritoryBattleEngine(quad);
+    const state = engine.getState();
+
+    // Seed wheel 1 with high storedAmmo above anti-hoard threshold (512)
+    const wheel1 = state.wheels[0]!;
+    wheel1.storedAmmo = 900;
+    wheel1.consecutiveMultipliers = 4;
+
+    let maxObservedProjectiles = 0;
+    let sawHeavyShell = false;
+    let sawForcedRelease = false;
+
+    for (let t = 0; t < SIM_HZ * 8; t += 1) {
+      engine.stepTicks(1);
+      const s = engine.getState();
+      if (s.projectiles.length > maxObservedProjectiles) {
+        maxObservedProjectiles = s.projectiles.length;
+      }
+      expect(s.projectiles.length).toBeLessThanOrEqual(MAX_PROJECTILES);
+
+      for (const w of s.wheels) {
+        expect(w.storedAmmo).toBeLessThanOrEqual(MAX_STORED_AMMO);
+      }
+      for (const p of s.projectiles) {
+        if (p.power > 1) {
+          sawHeavyShell = true;
+        }
+      }
+      for (const ev of engine.drainEvents()) {
+        if (ev.payload.type === 'wheel_spin' && ev.payload.forced) {
+          sawForcedRelease = true;
+        }
+      }
+    }
+
+    expect(maxObservedProjectiles).toBeGreaterThan(0);
+    expect(maxObservedProjectiles).toBeLessThanOrEqual(MAX_PROJECTILES);
+    expect(sawHeavyShell).toBe(true);
+    expect(sawForcedRelease).toBe(true);
+  });
+
+  it('eliminates a team and finishes cannon-wheel when Capital Cores are destroyed', () => {
+    const base = loadPreset('quad-cannon-wheel.json');
+    const duel: ScenarioConfig = {
+      ...base,
+      id: 'core-duel-test',
+      teams: base.teams.slice(0, 2),
+      rules: {
+        ...base.rules,
+        coreHp: 4,
+        maxDurationSec: 40
+      }
+    };
+
+    const engine = new TerritoryBattleEngine(duel);
+    const state = engine.getState();
+    // Directly place fast team-1 heavy projectiles aimed at team-2 core
+    const core2 = state.cores.find((c) => c.teamSlot === 2)!;
+    expect(core2.alive).toBe(true);
+
+    for (let k = 0; k < 4; k += 1) {
+      state.projectiles.push({
+        id: `test-proj-${k}`,
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        x: core2.x - 40 - k * 12,
+        y: core2.y - 40 - k * 12,
+        vx: 700,
+        vy: 700,
+        radius: 12,
+        power: 2,
+        isBomb: false,
+        ageSec: 0
+      });
+    }
+
+    engine.stepTicks(SIM_HZ);
+
+    expect(core2.alive).toBe(false);
+    expect(state.phase).toBe('finished');
+    expect(state.summary?.reason).toBe('last_core');
+    expect(state.summary?.winnerSlot).toBe(1);
+  });
+
+  it('supports cyclic RPS dominance (1>3>2>1), conversion, elimination, and endgameSurge', () => {
+    expect(rpsBeats(1, 3)).toBe(true);
+    expect(rpsBeats(3, 2)).toBe(true);
+    expect(rpsBeats(2, 1)).toBe(true);
+    expect(rpsBeats(3, 1)).toBe(false);
+
+    const rpsBase = loadPreset('rps-showdown.json');
+    const convEngine = new TerritoryBattleEngine(rpsBase);
+    convEngine.stepTicks(SIM_HZ * 6);
+    const convEvents = convEngine.allEvents().map((e) => e.payload.type);
+    expect(convEvents).toContain('unit_convert');
+
+    // Keep units clear of CELL_WALL in pillars layout
+    for (const unit of convEngine.getState().rpsUnits) {
+      const coord = worldToCell(convEngine.getState().grid, unit.x, unit.y);
+      expect(getCell(convEngine.getState().grid, coord.col, coord.row)).not.toBe(CELL_WALL);
+    }
+
+    // Elimination mode + Endgame Surge when only 2 factions remain
+    const elimScenario: ScenarioConfig = {
+      ...rpsBase,
+      id: 'rps-elim-test',
+      rules: {
+        ...rpsBase.rules,
+        rpsRule: 'elimination',
+        unitsPerTeam: 14,
+        maxDurationSec: 50
+      }
+    };
+    const elimEngine = new TerritoryBattleEngine(elimScenario);
+    const elimState = elimEngine.getState();
+    // Remove faction 3 to verify Endgame Surge triggers cleanly with 2 factions remaining
+    for (let i = elimState.rpsUnits.length - 1; i >= 0; i -= 1) {
+      if (elimState.rpsUnits[i]!.teamSlot === 3) {
+        elimState.rpsUnits.splice(i, 1);
+      }
+    }
+    elimEngine.stepTicks(SIM_HZ);
+    expect(elimEngine.getState().endgameSurge).toBe(true);
+  });
+
+  it('activates pong-wars powerups (split capped at MAX_BALLS, giant, pierce, bomb) and underdogBoost', () => {
+    const base = loadPreset('underdog-comeback.json');
+    const engine = new TerritoryBattleEngine(base);
+    const state = engine.getState();
+
+    // Verify underdog-comeback stays running past tick 1 and asymmetric Team 1 starts around ~12%
+    engine.stepTicks(10);
+    expect(state.phase).toBe('running');
+    expect(state.stats['team-1']!.sharePct).toBeGreaterThan(7);
+    expect(state.stats['team-1']!.sharePct).toBeLessThan(22);
+
+    // Inject split powerups right in front of balls until MAX_BALLS cap is exercised
+    for (let i = 0; i < 30; i += 1) {
+      const b = state.balls[0]!;
+      state.powerups.push({
+        id: `pu-split-${i}`,
+        kind: 'split',
+        x: b.x,
+        y: b.y,
+        radius: 30,
+        ageSec: 0
+      });
+      engine.stepTicks(1);
+    }
+
+    expect(state.balls.length).toBeLessThanOrEqual(MAX_BALLS);
+    expect(state.balls.length).toBeGreaterThan(4);
+
+    // Trigger giant, pierce, and bomb powerups
+    const b0 = state.balls[0]!;
+    state.powerups.push({
+      id: 'pu-giant-test',
+      kind: 'giant',
+      x: b0.x,
+      y: b0.y,
+      radius: 35,
+      ageSec: 0
+    });
+    engine.stepTicks(1);
+    expect(b0.giantTimer).toBeGreaterThan(0);
+    expect(b0.radius).toBeGreaterThan(b0.baseRadius);
+
+    state.powerups.push({
+      id: 'pu-pierce-test',
+      kind: 'pierce',
+      x: b0.x,
+      y: b0.y,
+      radius: 35,
+      ageSec: 0
+    });
+    engine.stepTicks(1);
+    expect(b0.pierceTimer).toBeGreaterThan(0);
+
+    setCell(state.grid, 26, 26, 2);
+    const enemyCenter = cellToWorldCenter(state.grid, 26, 26);
+    b0.x = enemyCenter.x;
+    b0.y = enemyCenter.y;
+    state.powerups.push({
+      id: 'pu-bomb-test',
+      kind: 'bomb',
+      x: b0.x,
+      y: b0.y,
+      radius: 40,
+      ageSec: 0
+    });
+    engine.stepTicks(2);
+    const bombEvents = engine
+      .allEvents()
+      .filter((e) => e.payload.type === 'bomb_blast');
+    expect(bombEvents.length).toBeGreaterThan(0);
+  });
+
+  it('finishes all 4 built-in presets cleanly within maxDurationSec with zero NaN coordinates', () => {
+    const presets = [
+      'classic-pong-wars.json',
+      'quad-cannon-wheel.json',
+      'rps-showdown.json',
+      'underdog-comeback.json'
+    ];
+
+    for (const file of presets) {
+      const scenario = loadPreset(file);
+      const engine = new TerritoryBattleEngine(scenario);
+      const maxTicks = (scenario.rules.maxDurationSec + 2) * SIM_HZ;
+      engine.stepTicks(maxTicks);
+
+      const state = engine.getState();
+      expect(state.phase, `${file} must finish`).toBe('finished');
+      expect(state.summary).not.toBeNull();
+      expect(state.summary!.durationSec).toBeLessThanOrEqual(scenario.rules.maxDurationSec + 0.05);
+
+      for (const ball of state.balls) {
+        expect(Number.isFinite(ball.x)).toBe(true);
+        expect(Number.isFinite(ball.y)).toBe(true);
+        expect(ball.x).toBeGreaterThanOrEqual(ARENA_X);
+        expect(ball.x).toBeLessThanOrEqual(ARENA_X + ARENA_SIZE);
+        expect(ball.y).toBeGreaterThanOrEqual(ARENA_Y);
+        expect(ball.y).toBeLessThanOrEqual(ARENA_Y + ARENA_SIZE);
+      }
+
+      for (const unit of state.rpsUnits) {
+        expect(Number.isFinite(unit.x)).toBe(true);
+        expect(Number.isFinite(unit.y)).toBe(true);
+      }
+    }
+  });
+});
