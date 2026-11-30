@@ -1,7 +1,13 @@
 # NOW — 2d-basic-games
 
 - **Last updated:** 2026-12-01
-- **Current milestone:** Plan 08 (`Territory Battle` — `games/territory-battle/`) completed & archived.
+- **Current milestone:** Plan 08 (`Territory Battle`) completed & archived; **Plan 09 (`Cloudflare Workers Static Assets & CI/CD`)** drafted under `docs/plans/active/09-cloudflare-workers-deployment.md` (approved — ready for execution).
+
+## Next, in Order
+1. Execute [`docs/plans/active/09-cloudflare-workers-deployment.md`](./plans/active/09-cloudflare-workers-deployment.md) (Edge config, `cloudflare-ops` skill + CI/CD harness rules, initial Cloudflare MCP deploy, Workers Builds GitHub CI/CD, and live QA).
+
+## Fresh-Session Opener (Copy to Next Session)
+> `docs/NOW.md`, `docs/ARCHITECTURE.md`, `design-system/2d-basic-games/MASTER.md` ve `docs/plans/active/09-cloudflare-workers-deployment.md` dosyalarını oku. Plan 09'daki atomik commit'leri ve Cloudflare MCP / Workers Builds kurulum adımlarını sırasıyla, kapsam dışına çıkmadan ve her adımın kanıt komutunu doğrulayarak uygula.
 
 ## Locked Project Decisions
 - **Git & Repo:** Public GitHub `cewjh/2d-basic-games`; repo-local identity `Semih <cewjh.i@gmail.com>`; custom/copyrighted assets, local scenarios, and video renders stay in `.gitignore`.
