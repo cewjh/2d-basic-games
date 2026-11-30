@@ -1,7 +1,7 @@
 # NOW — 2d-basic-games
 
 - **Last updated:** 2026-12-01
-- **Current milestone:** Plan 09 (`Cloudflare Workers Static Assets & CI/CD`) completed & archived. Production is live at `https://2d-basic-games.cewjh-i.workers.dev` (Web Analytics RUM enabled; Workers Builds GitHub trigger awaiting 1-click GitHub OAuth connection in Cloudflare Dashboard).
+- **Current milestone:** Plan 09 (`Cloudflare Workers Static Assets & CI/CD`) completed & archived. Production is live at `https://2d-basic-games.cewjh-i.workers.dev` (Web Analytics RUM & Workers Builds GitHub CI/CD active: `main` -> production, PR -> preview, `npm run verify` + `npx wrangler deploy`).
 
 ## Locked Project Decisions
 - **Git & Repo:** Public GitHub `cewjh/2d-basic-games`; repo-local identity `Semih <cewjh.i@gmail.com>`; custom/copyrighted assets, local scenarios, and video renders stay in `.gitignore`.
