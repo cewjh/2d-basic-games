@@ -1,0 +1,46 @@
+{
+  "id": "underdog-comeback",
+  "name": "%12 Geri Dönüş",
+  "mode": "preset",
+  "gameMode": "pong-wars",
+  "seed": 20260804,
+  "themeId": "arctic-front",
+  "teams": [
+    {
+      "id": "team-1",
+      "slot": 1,
+      "label": "Kızıl",
+      "color": "#FF4D2E",
+      "accentColor": "#FFA08F",
+      "hpDisplay": "badge",
+      "emblem": "bolt"
+    },
+    {
+      "id": "team-2",
+      "slot": 2,
+      "label": "Mavi",
+      "color": "#38BDF8",
+      "accentColor": "#BAE6FD",
+      "hpDisplay": "badge",
+      "emblem": "shield"
+    }
+  ],
+  "rules": {
+    "gridSize": 32,
+    "mapLayout": "asymmetric",
+    "ballsPerTeam": 2,
+    "ballSpeed": 560,
+    "powerupsEnabled": true,
+    "powerupIntervalSec": 4.5,
+    "capitalCores": false,
+    "coreHp": 20,
+    "underdogBoost": true,
+    "wheelSpeedDeg": 240,
+    "unitsPerTeam": 20,
+    "rpsRule": "conversion",
+    "unitSpeed": 220,
+    "showEyes": true,
+    "dominationPct": 85,
+    "maxDurationSec": 65
+  }
+}

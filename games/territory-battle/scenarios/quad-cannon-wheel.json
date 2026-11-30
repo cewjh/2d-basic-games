@@ -1,0 +1,64 @@
+{
+  "id": "quad-cannon-wheel",
+  "name": "4'lü Çark Topçusu",
+  "mode": "preset",
+  "gameMode": "cannon-wheel",
+  "seed": 20260802,
+  "themeId": "imperial-gold",
+  "teams": [
+    {
+      "id": "team-1",
+      "slot": 1,
+      "label": "Kızıl",
+      "color": "#FF4D2E",
+      "accentColor": "#FFA08F",
+      "hpDisplay": "badge",
+      "emblem": "crown"
+    },
+    {
+      "id": "team-2",
+      "slot": 2,
+      "label": "Buzul",
+      "color": "#38BDF8",
+      "accentColor": "#BAE6FD",
+      "hpDisplay": "badge",
+      "emblem": "shield"
+    },
+    {
+      "id": "team-3",
+      "slot": 3,
+      "label": "Altın",
+      "color": "#FACC15",
+      "accentColor": "#FEF08A",
+      "hpDisplay": "badge",
+      "emblem": "star"
+    },
+    {
+      "id": "team-4",
+      "slot": 4,
+      "label": "Zümrüt",
+      "color": "#10B981",
+      "accentColor": "#A7F3D0",
+      "hpDisplay": "badge",
+      "emblem": "bolt"
+    }
+  ],
+  "rules": {
+    "gridSize": 40,
+    "mapLayout": "quadrants",
+    "ballsPerTeam": 1,
+    "ballSpeed": 640,
+    "powerupsEnabled": true,
+    "powerupIntervalSec": 5,
+    "capitalCores": true,
+    "coreHp": 24,
+    "underdogBoost": false,
+    "wheelSpeedDeg": 280,
+    "unitsPerTeam": 20,
+    "rpsRule": "conversion",
+    "unitSpeed": 220,
+    "showEyes": true,
+    "dominationPct": 80,
+    "maxDurationSec": 75
+  }
+}

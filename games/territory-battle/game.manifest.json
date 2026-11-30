@@ -1,0 +1,11 @@
+{
+  "id": "territory-battle",
+  "title": "Territory Battle",
+  "description": "Bölge savaşı, çarpan çarklı topçu düellosu ve Taş-Kağıt-Makas arenası — 3 mod, 4 tema.",
+  "engine": "custom-ts-canvas",
+  "entry": "/games/territory-battle/index.html",
+  "aspectRatio": "9:16",
+  "tags": ["physics", "territory", "cannon-wheel", "rps", "9:16"],
+  "version": "0.1.0",
+  "supportsCustomization": true
+}

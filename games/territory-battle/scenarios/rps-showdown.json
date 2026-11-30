@@ -1,0 +1,55 @@
+{
+  "id": "rps-showdown",
+  "name": "Taş-Kağıt-Makas Arenası",
+  "mode": "preset",
+  "gameMode": "rps-arena",
+  "seed": 20260803,
+  "themeId": "neon-grid",
+  "teams": [
+    {
+      "id": "team-1",
+      "slot": 1,
+      "label": "Taş",
+      "color": "#FF4D2E",
+      "accentColor": "#FFA08F",
+      "hpDisplay": "badge",
+      "emblem": "rock"
+    },
+    {
+      "id": "team-2",
+      "slot": 2,
+      "label": "Kağıt",
+      "color": "#38BDF8",
+      "accentColor": "#BAE6FD",
+      "hpDisplay": "badge",
+      "emblem": "paper"
+    },
+    {
+      "id": "team-3",
+      "slot": 3,
+      "label": "Makas",
+      "color": "#FACC15",
+      "accentColor": "#FEF08A",
+      "hpDisplay": "badge",
+      "emblem": "scissors"
+    }
+  ],
+  "rules": {
+    "gridSize": 32,
+    "mapLayout": "pillars",
+    "ballsPerTeam": 1,
+    "ballSpeed": 520,
+    "powerupsEnabled": false,
+    "powerupIntervalSec": 6,
+    "capitalCores": false,
+    "coreHp": 20,
+    "underdogBoost": false,
+    "wheelSpeedDeg": 240,
+    "unitsPerTeam": 24,
+    "rpsRule": "conversion",
+    "unitSpeed": 230,
+    "showEyes": false,
+    "dominationPct": 95,
+    "maxDurationSec": 70
+  }
+}

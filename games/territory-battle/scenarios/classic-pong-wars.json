@@ -1,0 +1,46 @@
+{
+  "id": "classic-pong-wars",
+  "name": "Klasik Bölge Savaşı",
+  "mode": "preset",
+  "gameMode": "pong-wars",
+  "seed": 20260801,
+  "themeId": "arcade-clash",
+  "teams": [
+    {
+      "id": "team-1",
+      "slot": 1,
+      "label": "Kızıl",
+      "color": "#FF4D2E",
+      "accentColor": "#FFA08F",
+      "hpDisplay": "badge",
+      "emblem": "crown"
+    },
+    {
+      "id": "team-2",
+      "slot": 2,
+      "label": "Buzul",
+      "color": "#38BDF8",
+      "accentColor": "#BAE6FD",
+      "hpDisplay": "badge",
+      "emblem": "shield"
+    }
+  ],
+  "rules": {
+    "gridSize": 32,
+    "mapLayout": "split",
+    "ballsPerTeam": 2,
+    "ballSpeed": 540,
+    "powerupsEnabled": true,
+    "powerupIntervalSec": 5,
+    "capitalCores": false,
+    "coreHp": 20,
+    "underdogBoost": false,
+    "wheelSpeedDeg": 240,
+    "unitsPerTeam": 20,
+    "rpsRule": "conversion",
+    "unitSpeed": 220,
+    "showEyes": true,
+    "dominationPct": 85,
+    "maxDurationSec": 65
+  }
+}
