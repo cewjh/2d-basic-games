@@ -26,3 +26,15 @@ flowchart TD
    - `src/render/` — Canvas 2D / visual presentation consuming simulation snapshots.
    - `src/audio/` — Maps `EventLedger` events to `@games/audio` `ProceduralAudio` calls.
    - `src/ui/` & `src/main.ts` — Local controls, `GameBridge` wiring, and `requestAnimationFrame` driver.
+
+## Edge Delivery & CI/CD Topology
+
+```mermaid
+flowchart LR
+    Git["GitHub (main / PR)"] -->|"Workers Builds"| CI["npm run verify + npx wrangler deploy"]
+    CI -->|"Static Assets (no main script)"| Edge["Cloudflare Edge (2d-basic-games.cewjh-i.workers.dev)"]
+    Edge -->|"public/_headers + _redirects + 404.html"| Client["Browser (0 Worker CPU invocations)"]
+```
+
+- **Static-Only Hosting (`wrangler.jsonc`):** Serves `./dist` directly from Cloudflare Workers Static Assets (`html_handling: "auto-trailing-slash"`, `not_found_handling: "404-page"`) with zero Worker CPU invocations.
+- **Edge Policy (`public/`):** `public/_headers` sets immutable caching for `/assets/*`, `must-revalidate` for HTML routes, `X-Frame-Options: SAMEORIGIN`, and iframe-safe CSP; `public/_redirects` canonicalizes `/apps/hub` to `/`.

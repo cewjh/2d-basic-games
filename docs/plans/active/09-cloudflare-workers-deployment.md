@@ -168,7 +168,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Create `wrangler.jsonc`, `public/_headers`, `public/_redirects`, `public/404.html` (strictly compliant with `design-system/2d-basic-games/MASTER.md`), `public/favicon.svg`, `public/robots.txt`; update `package.json` (`"packageManager": "npm@10.9.0"`) and `index.html` + `apps/hub/index.html` (favicon + description/OG meta).
   - Proof: `npm run verify` + verify `dist/` contains `_headers`, `_redirects`, `404.html`, `favicon.svg`, `robots.txt`, `index.html`, and all 4 `games/*/index.html` with zero gitignored media leaks.
 
-- [ ] **Commit 2:** `docs(agents): add cloudflare-ops skill and CI/CD edge guardrails`
+- [x] **Commit 2:** `docs(agents): add cloudflare-ops skill and CI/CD edge guardrails`
   - Work: Create `.agents/skills/cloudflare-ops/SKILL.md`; update `AGENTS.md` (Folder Map, Cloudflare CI/CD & Edge Rules, `cloudflare-ops` skill link), `.agents/skills/add-new-game/SKILL.md` (+1 CSP/`dist/` check), `.agents/skills/git-workflow/SKILL.md` (+1 `main` push = prod deploy / PR = preview URL note), and `docs/ARCHITECTURE.md` (Edge / Workers Builds CI/CD deployment topology).
   - Proof: `npm run verify` + verify `AGENTS.md` stays concise and all referenced paths/links resolve.
 

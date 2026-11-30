@@ -24,6 +24,8 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 - `scripts/` — Hook installers and manifest/commit validators.
 - `docs/` — Architecture, invariants, live handoff (`NOW.md`), active/archived plans.
 - `design-system/` — Locked visual tokens & anti-slop UI contract (`MASTER.md`).
+- `wrangler.jsonc` — Cloudflare Workers Static Assets config (`dist/`, `404-page`, `auto-trailing-slash`).
+- `public/` — Static edge files copied verbatim to `dist/` (`_headers`, `_redirects`, `404.html`, `favicon.svg`, `robots.txt`).
 - `.agents/skills/` — On-demand procedural skills.
 
 ## Forbidden Import Boundaries
@@ -50,10 +52,16 @@ Modular 2D games playground monorepo (`Node v22.12.0`, `npm workspaces`, strict 
 - Never commit copyrighted assets, `assets/custom/`, `games/*/scenarios/local/`, `output/`, `renders/`, or video binaries.
 - `npm run verify` MUST pass before handoff or merge.
 
+## Cloudflare CI/CD & Edge Rules
+
+- Production (`https://2d-basic-games.cewjh-i.workers.dev`) deploys from `main` via Cloudflare Workers Builds (`npm run verify` + `npx wrangler deploy`); PRs receive Preview URLs.
+- Preserve `X-Frame-Options: SAMEORIGIN`, `frame-src 'self'`, `frame-ancestors 'self'`, CSP compatibility (Google Fonts, `data:`, `blob:`, `https:` avatars), and `not_found_handling: "404-page"`.
+- Never run destructive Cloudflare mutations, DNS/billing changes, or touch unrelated Workers without explicit user approval; use [cloudflare-ops](./.agents/skills/cloudflare-ops/SKILL.md) for edge/CI tasks.
+
 ## Reference Docs & Skills
 
 - Live Status & Handoff: [`docs/NOW.md`](./docs/NOW.md)
 - Architecture: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
 - Invariants: [`docs/INVARIANTS.md`](./docs/INVARIANTS.md)
 - Media & Audio Pipeline: [`docs/MEDIA_PIPELINE.md`](./docs/MEDIA_PIPELINE.md)
-- Skills: [plan-feature](./.agents/skills/plan-feature/SKILL.md), [git-workflow](./.agents/skills/git-workflow/SKILL.md), [game-testing](./.agents/skills/game-testing/SKILL.md), [handoff](./.agents/skills/handoff/SKILL.md), [add-new-game](./.agents/skills/add-new-game/SKILL.md)
+- Skills: [plan-feature](./.agents/skills/plan-feature/SKILL.md), [git-workflow](./.agents/skills/git-workflow/SKILL.md), [game-testing](./.agents/skills/game-testing/SKILL.md), [handoff](./.agents/skills/handoff/SKILL.md), [add-new-game](./.agents/skills/add-new-game/SKILL.md), [cloudflare-ops](./.agents/skills/cloudflare-ops/SKILL.md)
