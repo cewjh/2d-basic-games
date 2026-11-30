@@ -3,6 +3,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { cloneScenario, normalizeScenario, type ScenarioConfig } from '../src/sim';
+import {
+  CUSTOM_SCENARIOS_STORAGE_KEY,
+  deleteCustomScenario,
+  exportScenarioJson,
+  loadCustomScenarios,
+  parseScenarioJson,
+  saveCustomScenario,
+  stripEphemeralAvatars,
+  type StorageReadWriter
+} from '../src/ui/storage';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,7 +23,17 @@ function loadPreset(filename: string): ScenarioConfig {
   return JSON.parse(raw) as ScenarioConfig;
 }
 
-describe('territory-battle scenario normalization', () => {
+function createMemoryStorage(): StorageReadWriter {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    }
+  };
+}
+
+describe('territory-battle scenario normalization & storage', () => {
   it('validates and preserves all 4 built-in presets', () => {
     for (const file of [
       'classic-pong-wars.json',
@@ -76,5 +96,46 @@ describe('territory-battle scenario normalization', () => {
 
     expect(preset.teams[0]!.label).toBe('Kızıl');
     expect(preset.rules.ballSpeed).toBe(540);
+  });
+
+  it('strips ephemeral blob: URLs and round-trips custom scenarios in storage', () => {
+    const storage = createMemoryStorage();
+    const base = loadPreset('classic-pong-wars.json');
+    const custom = cloneScenario(base);
+    custom.id = 'custom-tb-1';
+    custom.name = 'Özel Çarpışma';
+    custom.teams[0]!.avatarUrl = 'blob:http://localhost:5173/temp-avatar';
+    custom.teams[1]!.avatarUrl = 'data:image/svg+xml;utf8,<svg/>';
+
+    const stripped = stripEphemeralAvatars(custom);
+    expect(stripped.teams[0]!.avatarUrl).toBeUndefined();
+    expect(stripped.teams[1]!.avatarUrl).toBe('data:image/svg+xml;utf8,<svg/>');
+
+    const afterSave = saveCustomScenario(custom, storage);
+    expect(afterSave).toHaveLength(1);
+    expect(storage.getItem(CUSTOM_SCENARIOS_STORAGE_KEY)).toBeTruthy();
+
+    const loaded = loadCustomScenarios(storage);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]!.mode).toBe('custom');
+    expect(loaded[0]!.teams[0]!.avatarUrl).toBeUndefined();
+    expect(loaded[0]!.teams[1]!.avatarUrl).toBe('data:image/svg+xml;utf8,<svg/>');
+
+    const afterDelete = deleteCustomScenario('custom-tb-1', storage);
+    expect(afterDelete).toHaveLength(0);
+  });
+
+  it('exports and parses JSON scenarios safely', () => {
+    const base = loadPreset('quad-cannon-wheel.json');
+    const json = exportScenarioJson(base);
+    const parsed = parseScenarioJson(json);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.scenario.gameMode).toBe('cannon-wheel');
+      expect(parsed.scenario.teams).toHaveLength(4);
+    }
+
+    const bad = parseScenarioJson('{ invalid json');
+    expect(bad.ok).toBe(false);
   });
 });
