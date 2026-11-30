@@ -164,7 +164,7 @@ Allow: /
 
 Execute sequentially. Run every commit's proof command before checking off `[x]` and committing via Conventional Commits.
 
-- [ ] **Commit 1:** `build(cloudflare): add wrangler.jsonc, edge headers, redirects, and static polish`
+- [x] **Commit 1:** `build(cloudflare): add wrangler.jsonc, edge headers, redirects, and static polish`
   - Work: Create `wrangler.jsonc`, `public/_headers`, `public/_redirects`, `public/404.html` (strictly compliant with `design-system/2d-basic-games/MASTER.md`), `public/favicon.svg`, `public/robots.txt`; update `package.json` (`"packageManager": "npm@10.9.0"`) and `index.html` + `apps/hub/index.html` (favicon + description/OG meta).
   - Proof: `npm run verify` + verify `dist/` contains `_headers`, `_redirects`, `404.html`, `favicon.svg`, `robots.txt`, `index.html`, and all 4 `games/*/index.html` with zero gitignored media leaks.
 
