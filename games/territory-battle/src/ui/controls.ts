@@ -158,6 +158,7 @@ export class TerritoryBattleControls {
   private speed = 1;
   private drawerOpen = false;
   private statusNotice: { kind: 'status' | 'error'; text: string } | null = null;
+  private fieldIdCounter = 0;
   private readonly objectUrls = new Map<string, string>();
   private readonly keydownHandler: (e: KeyboardEvent) => void;
 
@@ -498,8 +499,10 @@ export class TerritoryBattleControls {
     nameSection.className = 'tb-section';
     const nameLabel = document.createElement('label');
     nameLabel.className = 'tb-label';
+    nameLabel.htmlFor = 'tb-field-name';
     nameLabel.textContent = 'Senaryo Adı';
     const nameInput = document.createElement('input');
+    nameInput.id = 'tb-field-name';
     nameInput.type = 'text';
     nameInput.className = 'tb-input';
     nameInput.maxLength = 42;
@@ -776,8 +779,10 @@ export class TerritoryBattleControls {
     themeField.className = 'tb-field';
     const themeLabel = document.createElement('label');
     themeLabel.className = 'tb-field-label';
+    themeLabel.htmlFor = 'tb-field-theme';
     themeLabel.textContent = 'Görsel Tema';
     const themeSelect = document.createElement('select');
+    themeSelect.id = 'tb-field-theme';
     themeSelect.className = 'tb-select';
     for (const theme of Object.values(TERRITORY_THEMES)) {
       const opt = document.createElement('option');
@@ -796,8 +801,10 @@ export class TerritoryBattleControls {
     layoutField.className = 'tb-field';
     const layoutLabel = document.createElement('label');
     layoutLabel.className = 'tb-field-label';
+    layoutLabel.htmlFor = 'tb-field-layout';
     layoutLabel.textContent = 'Harita Düzeni';
     const layoutSelect = document.createElement('select');
+    layoutSelect.id = 'tb-field-layout';
     layoutSelect.className = 'tb-select';
     for (const l of LAYOUT_LABELS) {
       const opt = document.createElement('option');
@@ -955,12 +962,14 @@ export class TerritoryBattleControls {
 
     const seedField = document.createElement('div');
     seedField.className = 'tb-field';
-    const seedLabel = document.createElement('span');
+    const seedLabel = document.createElement('label');
     seedLabel.className = 'tb-field-label';
+    seedLabel.htmlFor = 'tb-field-seed';
     seedLabel.textContent = 'Tohum (Seed)';
     const seedWrap = document.createElement('div');
     seedWrap.className = 'tb-row';
     const seedInput = document.createElement('input');
+    seedInput.id = 'tb-field-seed';
     seedInput.type = 'number';
     seedInput.className = 'tb-input tb-mono';
     seedInput.style.flex = '1 1 80px';
@@ -980,10 +989,12 @@ export class TerritoryBattleControls {
 
     const gridField = document.createElement('div');
     gridField.className = 'tb-field';
-    const gridLabel = document.createElement('span');
+    const gridLabel = document.createElement('label');
     gridLabel.className = 'tb-field-label';
+    gridLabel.htmlFor = 'tb-field-grid';
     gridLabel.textContent = 'Izgara Boyutu';
     const gridSelect = document.createElement('select');
+    gridSelect.id = 'tb-field-grid';
     gridSelect.className = 'tb-select';
     for (const g of [24, 32, 40, 48] as const) {
       const opt = document.createElement('option');
@@ -1022,10 +1033,26 @@ export class TerritoryBattleControls {
     copyBtn.addEventListener('click', () => {
       const json = exportScenarioJson(this.draft);
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        void navigator.clipboard.writeText(json);
+        navigator.clipboard
+          .writeText(json)
+          .then(() => {
+            this.statusNotice = { kind: 'status', text: 'Senaryo JSON panoya kopyalandı.' };
+            this.syncState();
+          })
+          .catch(() => {
+            this.statusNotice = {
+              kind: 'error',
+              text: 'Pano erişimi engellendi; "JSON İndir" kullanabilirsin.'
+            };
+            this.syncState();
+          });
+      } else {
+        this.statusNotice = {
+          kind: 'error',
+          text: 'Pano erişimi desteklenmiyor; "JSON İndir" kullanabilirsin.'
+        };
+        this.syncState();
       }
-      this.statusNotice = { kind: 'status', text: 'Senaryo JSON panoya kopyalandı.' };
-      this.syncState();
     });
 
     const downloadBtn = document.createElement('button');
@@ -1079,12 +1106,16 @@ export class TerritoryBattleControls {
     max: number,
     onChange: (val: number) => void
   ): HTMLDivElement {
+    this.fieldIdCounter += 1;
+    const fieldId = `tb-num-${this.fieldIdCounter}`;
     const field = document.createElement('div');
     field.className = 'tb-field';
     const label = document.createElement('label');
     label.className = 'tb-field-label';
+    label.htmlFor = fieldId;
     label.textContent = labelText;
     const input = document.createElement('input');
+    input.id = fieldId;
     input.type = 'number';
     input.className = 'tb-input tb-mono';
     input.min = String(min);

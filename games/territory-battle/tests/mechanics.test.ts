@@ -20,10 +20,13 @@ import {
   rpsBeats,
   setCell,
   stepBallOnGrid,
+  stepRpsUnits,
   worldToCell,
   type BallEntity,
+  type RpsUnitEntity,
   type ScenarioConfig
 } from '../src/sim';
+import { SpatialHashGrid } from '../src/sim/spatialHash';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -312,5 +315,90 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
         expect(Number.isFinite(unit.y)).toBe(true);
       }
     }
+  });
+
+  it('resolves RPS contact symmetrically regardless of unit array index order', () => {
+    const grid = createGrid(32, 'split', 3);
+    const spatialHash = new SpatialHashGrid<RpsUnitEntity>(72);
+    const rng = createRng(1357);
+
+    const scissorsAtZero: RpsUnitEntity = {
+      id: 'u-scissors',
+      teamId: 'team-3',
+      teamSlot: 3,
+      color: '#FACC15',
+      emblem: 'scissors',
+      x: ARENA_X + 480,
+      y: ARENA_Y + 480,
+      vx: 0,
+      vy: 0,
+      radius: 15,
+      convertFlash: 0
+    };
+    const rockAtOne: RpsUnitEntity = {
+      id: 'u-rock',
+      teamId: 'team-1',
+      teamSlot: 1,
+      color: '#FF4D2E',
+      emblem: 'rock',
+      x: ARENA_X + 480 + 28,
+      y: ARENA_Y + 480,
+      vx: 0,
+      vy: 0,
+      radius: 15,
+      convertFlash: 0
+    };
+
+    const units = [scissorsAtZero, rockAtOne];
+    const res = stepRpsUnits(units, spatialHash, grid, 200, 'conversion', false, 1 / SIM_HZ, rng);
+    expect(res.conversions.length).toBe(1);
+    expect(scissorsAtZero.teamSlot).toBe(1);
+    expect(rockAtOne.teamSlot).toBe(1);
+  });
+
+  it('cleans up destroyed core balls without skipping surviving balls mid-loop and exposes effectiveDominationPct', () => {
+    const underdog = loadPreset('underdog-comeback.json');
+    const underdogEngine = new TerritoryBattleEngine(underdog);
+    expect(underdogEngine.getState().effectiveDominationPct).toBeGreaterThan(
+      underdogEngine.getState().dominationPct
+    );
+    expect(underdogEngine.getState().effectiveDominationPct).toBeGreaterThanOrEqual(95);
+
+    const base = loadPreset('classic-pong-wars.json');
+    const corePong: ScenarioConfig = {
+      ...base,
+      id: 'core-pong-cleanup',
+      rules: {
+        ...base.rules,
+        capitalCores: true,
+        coreHp: 6,
+        ballsPerTeam: 2
+      }
+    };
+    const engine = new TerritoryBattleEngine(corePong);
+    const state = engine.getState();
+
+    const core1 = state.cores.find((c) => c.teamSlot === 1)!;
+    core1.hp = 1;
+    const team2Balls = state.balls.filter((b) => b.teamSlot === 2);
+    expect(team2Balls.length).toBe(2);
+
+    const killer = team2Balls[0]!;
+    const survivor = team2Balls[1]!;
+    // Place killer right inside core1 collision radius with pierce so it impacts core1 directly
+    killer.x = core1.x + core1.radius + killer.radius - 2;
+    killer.y = core1.y;
+    killer.vx = -400;
+    killer.vy = 100;
+    killer.pierceTimer = 2;
+
+    const prevX = survivor.x;
+    const prevY = survivor.y;
+
+    engine.stepTicks(1);
+
+    expect(core1.alive).toBe(false);
+    expect(state.balls.some((b) => b.teamSlot === 1)).toBe(false);
+    expect(Math.hypot(survivor.x - prevX, survivor.y - prevY)).toBeGreaterThan(0);
   });
 });

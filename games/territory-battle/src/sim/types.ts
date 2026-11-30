@@ -337,6 +337,7 @@ export interface SimState {
   themeId: ThemeId;
   showEyes: boolean;
   dominationPct: number;
+  effectiveDominationPct: number;
   maxDurationSec: number;
   endgameSurge: boolean;
   grid: TerritoryGridState;

@@ -334,6 +334,7 @@ export class TerritoryBattleEngine {
       themeId: s.themeId,
       showEyes: s.rules.showEyes,
       dominationPct: s.rules.dominationPct,
+      effectiveDominationPct: s.rules.dominationPct,
       maxDurationSec: s.rules.maxDurationSec,
       endgameSurge: false,
       grid,
@@ -354,6 +355,15 @@ export class TerritoryBattleEngine {
     for (const team of teams) {
       this.initialShareById[team.id] = this.state.stats[team.id]?.sharePct ?? 0;
     }
+    const initialLeader = this.computeStandings()[0];
+    if (initialLeader) {
+      this.state.effectiveDominationPct = this.computeEffectiveDominationPct(initialLeader.teamId);
+    }
+  }
+
+  private computeEffectiveDominationPct(teamId: string): number {
+    const initialShare = this.initialShareById[teamId] ?? 0;
+    return Math.min(98, Math.max(this.state.dominationPct, Math.ceil(initialShare + 8)));
   }
 
   private collectOwnedSpawnCoords(
@@ -482,9 +492,13 @@ export class TerritoryBattleEngine {
     }
 
     const extraSpawnBalls: BallEntity[] = [];
+    const eliminatedSlots = new Set<number>();
 
     for (let i = 0; i < this.state.balls.length; i += 1) {
       const ball = this.state.balls[i]!;
+      if (eliminatedSlots.has(ball.teamSlot)) {
+        continue;
+      }
       const team = this.findTeamBySlot(ball.teamSlot);
       if (!team) {
         continue;
@@ -527,7 +541,7 @@ export class TerritoryBattleEngine {
 
       for (let h = 0; h < res.coreHits.length; h += 1) {
         const hit = res.coreHits[h]!;
-        this.emitCoreHitEvents(hit);
+        this.emitCoreHitEvents(hit, eliminatedSlots);
       }
 
       ball.trail.push({ x: ball.x, y: ball.y });
@@ -548,8 +562,19 @@ export class TerritoryBattleEngine {
       }
     }
 
+    if (eliminatedSlots.size > 0) {
+      for (let i = this.state.balls.length - 1; i >= 0; i -= 1) {
+        if (eliminatedSlots.has(this.state.balls[i]!.teamSlot)) {
+          this.state.balls.splice(i, 1);
+        }
+      }
+    }
+
     for (let i = 0; i < extraSpawnBalls.length && this.state.balls.length < MAX_BALLS; i += 1) {
-      this.state.balls.push(extraSpawnBalls[i]!);
+      const candidate = extraSpawnBalls[i]!;
+      if (!eliminatedSlots.has(candidate.teamSlot)) {
+        this.state.balls.push(candidate);
+      }
     }
   }
 
@@ -905,17 +930,20 @@ export class TerritoryBattleEngine {
     }
   }
 
-  private emitCoreHitEvents(hit: {
-    teamSlot: number;
-    teamId: string;
-    attackerSlot: number;
-    hp: number;
-    maxHp: number;
-    destroyed: boolean;
-    x: number;
-    y: number;
-    color: string;
-  }): void {
+  private emitCoreHitEvents(
+    hit: {
+      teamSlot: number;
+      teamId: string;
+      attackerSlot: number;
+      hp: number;
+      maxHp: number;
+      destroyed: boolean;
+      x: number;
+      y: number;
+      color: string;
+    },
+    deferBallCleanup?: Set<number>
+  ): void {
     this.ledger.record(this.state.tick, this.state.elapsedSec, {
       type: 'core_hit',
       teamId: hit.teamId,
@@ -938,10 +966,13 @@ export class TerritoryBattleEngine {
         y: hit.y,
         color: hit.color
       });
-      // Remove remaining balls/wheels of eliminated team
-      for (let i = this.state.balls.length - 1; i >= 0; i -= 1) {
-        if (this.state.balls[i]!.teamSlot === hit.teamSlot) {
-          this.state.balls.splice(i, 1);
+      if (deferBallCleanup) {
+        deferBallCleanup.add(hit.teamSlot);
+      } else {
+        for (let i = this.state.balls.length - 1; i >= 0; i -= 1) {
+          if (this.state.balls[i]!.teamSlot === hit.teamSlot) {
+            this.state.balls.splice(i, 1);
+          }
         }
       }
       const wheel = this.state.wheels.find((w) => w.teamSlot === hit.teamSlot);
@@ -1004,11 +1035,8 @@ export class TerritoryBattleEngine {
         }
       }
 
-      const initialShare = this.initialShareById[top.teamId] ?? 0;
-      const effectiveDomination = Math.min(
-        98,
-        Math.max(this.state.dominationPct, initialShare + 8)
-      );
+      const effectiveDomination = this.computeEffectiveDominationPct(top.teamId);
+      this.state.effectiveDominationPct = effectiveDomination;
       if (top.sharePct >= effectiveDomination) {
         this.finishMatch(top, 'domination', standings);
         return;

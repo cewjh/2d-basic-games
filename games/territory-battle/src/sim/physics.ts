@@ -719,10 +719,13 @@ export function stepRpsUnits(
     }
   }
 
-  // Rebuild hash with post-step positions for exact contact resolution
+  // Rebuild hash with post-step positions for exact symmetric contact resolution
   spatialHash.clear();
+  const indexByUnit = new Map<RpsUnitEntity, number>();
   for (let i = 0; i < units.length; i += 1) {
-    spatialHash.insert(units[i]!);
+    const unit = units[i]!;
+    spatialHash.insert(unit);
+    indexByUnit.set(unit, i);
   }
 
   const eliminatedSet = new Set<RpsUnitEntity>();
@@ -736,7 +739,8 @@ export function stepRpsUnits(
     spatialHash.query(a.x, a.y, contactRadius, nearby);
     for (let j = 0; j < nearby.length; j += 1) {
       const b = nearby[j]!;
-      if (b === a || eliminatedSet.has(b)) {
+      const jIdx = indexByUnit.get(b);
+      if (jIdx === undefined || jIdx <= i || eliminatedSet.has(b) || eliminatedSet.has(a)) {
         continue;
       }
       const dx = b.x - a.x;
@@ -747,45 +751,57 @@ export function stepRpsUnits(
         continue;
       }
 
+      let winner: RpsUnitEntity | null = null;
+      let loser: RpsUnitEntity | null = null;
       if (rpsBeats(a.teamSlot, b.teamSlot)) {
+        winner = a;
+        loser = b;
+      } else if (rpsBeats(b.teamSlot, a.teamSlot)) {
+        winner = b;
+        loser = a;
+      }
+
+      if (winner && loser) {
         if (rpsRule === 'conversion') {
-          const prevSlot = b.teamSlot;
-          b.teamSlot = a.teamSlot;
-          b.teamId = a.teamId;
-          b.color = a.color;
-          b.accentColor = a.accentColor;
-          b.avatarUrl = a.avatarUrl;
-          b.emblem = a.emblem;
-          b.convertFlash = 0.28;
+          const prevSlot = loser.teamSlot;
+          loser.teamSlot = winner.teamSlot;
+          loser.teamId = winner.teamId;
+          loser.color = winner.color;
+          loser.accentColor = winner.accentColor;
+          loser.avatarUrl = winner.avatarUrl;
+          loser.emblem = winner.emblem;
+          loser.convertFlash = 0.28;
           conversions.push({
-            winnerSlot: a.teamSlot,
+            winnerSlot: winner.teamSlot,
             loserSlot: prevSlot,
-            x: b.x,
-            y: b.y,
-            color: a.color
+            x: loser.x,
+            y: loser.y,
+            color: winner.color
           });
         } else {
-          eliminatedSet.add(b);
+          eliminatedSet.add(loser);
           eliminations.push({
-            winnerSlot: a.teamSlot,
-            loserSlot: b.teamSlot,
-            x: b.x,
-            y: b.y,
-            color: a.color
+            winnerSlot: winner.teamSlot,
+            loserSlot: loser.teamSlot,
+            x: loser.x,
+            y: loser.y,
+            color: winner.color
           });
         }
       }
 
-      // Soft separation
-      const dist = Math.sqrt(dSq) || 1;
-      const overlap = (hitDist - dist) * 0.45;
-      if (overlap > 0) {
-        const nx = dx / dist;
-        const ny = dy / dist;
-        a.x = Math.max(minX, Math.min(maxX, a.x - nx * overlap));
-        a.y = Math.max(minY, Math.min(maxY, a.y - ny * overlap));
-        b.x = Math.max(minX, Math.min(maxX, b.x + nx * overlap));
-        b.y = Math.max(minY, Math.min(maxY, b.y + ny * overlap));
+      // Soft separation only when both units remain active
+      if (!eliminatedSet.has(a) && !eliminatedSet.has(b)) {
+        const dist = Math.sqrt(dSq) || 1;
+        const overlap = (hitDist - dist) * 0.45;
+        if (overlap > 0) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          a.x = Math.max(minX, Math.min(maxX, a.x - nx * overlap));
+          a.y = Math.max(minY, Math.min(maxY, a.y - ny * overlap));
+          b.x = Math.max(minX, Math.min(maxX, b.x + nx * overlap));
+          b.y = Math.max(minY, Math.min(maxY, b.y + ny * overlap));
+        }
       }
     }
   }

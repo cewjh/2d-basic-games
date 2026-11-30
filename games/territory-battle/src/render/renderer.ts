@@ -707,26 +707,32 @@ export class TerritoryBattleRenderer {
     ctx.roundRect(barX, barY, barW, barH, 10);
     ctx.stroke();
 
-    // Compact team share percentages row
+    // Compact team share percentages row (clamped and centered per column)
     const colW = barW / state.teams.length;
+    ctx.font = '700 20px "JetBrains Mono", monospace';
     for (let i = 0; i < state.teams.length; i += 1) {
       const team = state.teams[i]!;
       const stat = state.stats[team.id];
-      const cx = barX + colW * i + colW * 0.5;
+      const shortLabel = team.label.length > 10 ? `${team.label.slice(0, 9)}…` : team.label;
       const shareText =
         state.gameMode === 'rps-arena'
-          ? `${team.label} ${stat?.unitCount ?? 0}`
-          : `${team.label} ${Math.round(stat?.sharePct ?? 0)}%`;
+          ? `${shortLabel} ${stat?.unitCount ?? 0}`
+          : `${shortLabel} ${Math.round(stat?.sharePct ?? 0)}%`;
+
+      const maxTextW = Math.max(60, colW - 34);
+      const measuredW = Math.min(maxTextW, ctx.measureText(shareText).width);
+      const groupW = 14 + 8 + measuredW;
+      const colCenter = barX + colW * i + colW * 0.5;
+      const groupStart = colCenter - groupW * 0.5;
 
       ctx.fillStyle = team.color;
       ctx.beginPath();
-      ctx.arc(cx - 56, 152, 7, 0, Math.PI * 2);
+      ctx.arc(groupStart + 7, 152, 7, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = theme.textPrimary;
-      ctx.font = '700 20px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(shareText, cx - 42, 153);
+      ctx.fillText(shareText, groupStart + 22, 153, maxTextW);
     }
 
     ctx.restore();
@@ -794,7 +800,7 @@ export class TerritoryBattleRenderer {
         ctx.font = '700 24px "Chakra Petch", sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(team.label.slice(0, 14), x + 118, y + 42);
+        ctx.fillText(team.label.slice(0, 14), x + 118, y + 42, cardW - 134);
 
         const metric =
           state.gameMode === 'rps-arena'
@@ -802,7 +808,7 @@ export class TerritoryBattleRenderer {
             : `%${(stat?.sharePct ?? 0).toFixed(1)} Alan`;
         ctx.fillStyle = theme.textSecondary;
         ctx.font = '700 22px "JetBrains Mono", monospace';
-        ctx.fillText(metric, x + 118, y + 84);
+        ctx.fillText(metric, x + 118, y + 84, cardW - 134);
       }
     };
 
@@ -821,7 +827,7 @@ export class TerritoryBattleRenderer {
 
       const statusText =
         state.gameMode === 'pong-wars'
-          ? `Hedef Hakimiyet: %${state.dominationPct}`
+          ? `Hedef Hakimiyet: %${state.effectiveDominationPct}`
           : state.endgameSurge
             ? 'Son 2 Grup: Hız Artışı Aktif!'
             : 'Taş > Makas > Kağıt > Taş';
@@ -871,7 +877,7 @@ export class TerritoryBattleRenderer {
 
     ctx.fillStyle = summary.winnerColor;
     ctx.font = '700 54px "Chakra Petch", sans-serif';
-    ctx.fillText(summary.winnerLabel.toUpperCase(), STAGE_WIDTH / 2, cardY + 122);
+    ctx.fillText(summary.winnerLabel.toUpperCase(), STAGE_WIDTH / 2, cardY + 122, cardW - 64);
 
     const reasonText =
       summary.reason === 'last_core'
@@ -884,7 +890,7 @@ export class TerritoryBattleRenderer {
 
     ctx.fillStyle = theme.textSecondary;
     ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(reasonText, STAGE_WIDTH / 2, cardY + 186);
+    ctx.fillText(reasonText, STAGE_WIDTH / 2, cardY + 186, cardW - 64);
 
     // Compact standings strip
     const rowY = cardY + 266;
@@ -895,14 +901,15 @@ export class TerritoryBattleRenderer {
       const cx = cardX + 40 + colW * i + colW * 0.5;
       ctx.fillStyle = st.color;
       ctx.font = '700 22px "Chakra Petch", sans-serif';
-      ctx.fillText(`${i + 1}. ${st.label}`, cx, rowY);
+      ctx.fillText(`${i + 1}. ${st.label}`, cx, rowY, colW - 16);
 
       ctx.fillStyle = theme.textPrimary;
       ctx.font = '700 22px "JetBrains Mono", monospace';
       ctx.fillText(
         state.gameMode === 'rps-arena' ? `${st.unitCount} br` : `%${st.sharePct.toFixed(1)}`,
         cx,
-        rowY + 38
+        rowY + 38,
+        colW - 16
       );
     }
 

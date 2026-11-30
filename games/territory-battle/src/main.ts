@@ -177,6 +177,12 @@ function bootstrap(): void {
         }
       }
 
+      for (const proj of state.projectiles) {
+        if (proj.teamSlot === cfg.slot) {
+          proj.color = cfg.color;
+        }
+      }
+
       for (const unit of state.rpsUnits) {
         if (unit.teamSlot === cfg.slot) {
           unit.color = cfg.color;
@@ -282,7 +288,7 @@ function bootstrap(): void {
   };
 
   // Wire Hub <-> iframe GameBridge
-  onBridgeMessage<HubToGameMessage>((msg) => {
+  const unsubscribeBridge = onBridgeMessage<HubToGameMessage>((msg) => {
     switch (msg.type) {
       case 'PAUSE':
         paused = true;
@@ -339,7 +345,12 @@ function bootstrap(): void {
 
       if (state.phase === 'running' && now - lastStatsPushAt >= 250) {
         lastStatsPushAt = now;
-        const leader = Object.values(state.stats).sort((a, b) => b.sharePct - a.sharePct)[0];
+        const leader = Object.values(state.stats).sort((a, b) => {
+          if (state.gameMode === 'rps-arena' && b.unitCount !== a.unitCount) {
+            return b.unitCount - a.unitCount;
+          }
+          return b.sharePct - a.sharePct;
+        })[0];
         sendToParent({
           type: 'STATS_UPDATE',
           payload: {
@@ -368,6 +379,13 @@ function bootstrap(): void {
     renderer.render(ctx, engine.getState(), fx);
     window.requestAnimationFrame(loop);
   };
+
+  window.addEventListener('pagehide', () => {
+    unsubscribeBridge();
+    window.removeEventListener('pointerdown', unlockAudio);
+    window.removeEventListener('keydown', unlockAudio);
+    controls.dispose();
+  });
 
   renderer.render(ctx, engine.getState(), fx);
   window.requestAnimationFrame(loop);
