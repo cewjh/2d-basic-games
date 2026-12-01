@@ -18,7 +18,7 @@ export const MAX_STORED_AMMO = 2048;
 export const ANTI_HOARD_MULTIPLIER_LIMIT = 4;
 export const ANTI_HOARD_AMMO_THRESHOLD = 512;
 
-export type TerritoryMode = 'pong-wars' | 'cannon-wheel' | 'rps-arena';
+export type TerritoryMode = 'pong-wars' | 'cannon-wheel' | 'rps-arena' | 'swarm-clash';
 export type GridSize = 24 | 32 | 40 | 48;
 export type MapLayout = 'split' | 'quadrants' | 'asymmetric' | 'pillars' | 'cross-walls';
 export type PowerupKind = 'bomb' | 'split' | 'pierce' | 'giant';
@@ -54,6 +54,7 @@ export interface TerritoryRulesConfig {
   unitsPerTeam: number;
   rpsRule: RpsRule;
   unitSpeed: number;
+  unitHp: number;
   showEyes: boolean;
   dominationPct: number;
   maxDurationSec: number;
@@ -190,6 +191,9 @@ export interface RpsUnitEntity {
   radius: number;
   convertFlash: number;
   convertCooldown: number;
+  hp?: number;
+  maxHp?: number;
+  hitFlash?: number;
 }
 
 export interface TeamStats {
@@ -340,6 +344,8 @@ export interface SimState {
   dominationPct: number;
   effectiveDominationPct: number;
   maxDurationSec: number;
+  unitHp: number;
+  rpsRule: RpsRule;
   endgameSurge: boolean;
   grid: TerritoryGridState;
   teams: TeamConfig[];

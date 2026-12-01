@@ -11,7 +11,16 @@ import type {
   ThemeId
 } from './types';
 
-const VALID_MODES = new Set<TerritoryMode>(['pong-wars', 'cannon-wheel', 'rps-arena']);
+const VALID_MODES = new Set<TerritoryMode>([
+  'pong-wars',
+  'cannon-wheel',
+  'rps-arena',
+  'swarm-clash'
+]);
+
+export function isUnitArenaMode(mode: TerritoryMode): boolean {
+  return mode === 'rps-arena' || mode === 'swarm-clash';
+}
 const VALID_GRID_SIZES = new Set<GridSize>([24, 32, 40, 48]);
 const VALID_LAYOUTS = new Set<MapLayout>([
   'split',
@@ -146,7 +155,9 @@ export function normalizeScenario(
       ? (rawRules.rpsRule as RpsRule)
       : 'conversion',
     unitSpeed: clampInt(rawRules.unitSpeed, 120, 360, 230),
-    showEyes: typeof rawRules.showEyes === 'boolean' ? rawRules.showEyes : gameMode !== 'rps-arena',
+    unitHp: clampInt(rawRules.unitHp, 1, 6, 1),
+    showEyes:
+      typeof rawRules.showEyes === 'boolean' ? rawRules.showEyes : !isUnitArenaMode(gameMode),
     dominationPct: clampInt(rawRules.dominationPct, 70, 100, 85),
     maxDurationSec: clampInt(rawRules.maxDurationSec, 20, 180, 65)
   };

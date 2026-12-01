@@ -3,6 +3,7 @@ import {
   captureRadius,
   cellToWorldCenter,
   clearWallSafeZone,
+  computeTeamAngle,
   countTeamCells,
   createGrid,
   getCell
@@ -11,9 +12,10 @@ import {
   normalizeVelocityWithAntiAxisLock,
   stepBallOnGrid,
   stepProjectileOnGrid,
-  stepRpsUnits
+  stepRpsUnits,
+  stepSwarmUnits
 } from './physics';
-import { cloneScenario, normalizeScenario } from './scenario';
+import { cloneScenario, isUnitArenaMode, normalizeScenario } from './scenario';
 import { SpatialHashGrid } from './spatialHash';
 import {
   ANTI_HOARD_AMMO_THRESHOLD,
@@ -67,47 +69,79 @@ interface CornerAnchor {
   sweepAmplitudeRad: number;
 }
 
-function getCornerAnchors(teamCount: number): CornerAnchor[] {
+function computeTeamCornerAnchors(
+  grid: TerritoryGridState,
+  teams: readonly TeamConfig[]
+): CornerAnchor[] {
   const inset = 56;
-  const left = ARENA_X + inset;
-  const right = ARENA_X + ARENA_SIZE - inset;
-  const top = ARENA_Y + inset;
-  const bottom = ARENA_Y + ARENA_SIZE - inset;
+  const minBoundX = ARENA_X + inset;
+  const maxBoundX = ARENA_X + ARENA_SIZE - inset;
+  const minBoundY = ARENA_Y + inset;
+  const maxBoundY = ARENA_Y + ARENA_SIZE - inset;
+  const centerX = ARENA_X + ARENA_SIZE * 0.5;
+  const centerY = ARENA_Y + ARENA_SIZE * 0.5;
+  const radiusFallback = ARENA_SIZE * 0.45;
 
-  if (teamCount <= 2) {
-    return [
-      { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.39 },
-      { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.39 }
-    ];
-  }
-  return [
-    { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.39 },
-    { x: right, y: top, sweepCenterRad: Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.39 },
-    { x: left, y: bottom, sweepCenterRad: -Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.39 },
-    { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.39 }
-  ];
+  return teams.map((team, idx) => {
+    const fallbackAngle = computeTeamAngle(idx, teams.length);
+    const dirX = Math.cos(fallbackAngle);
+    const dirY = Math.sin(fallbackAngle);
+
+    let bestX = Math.max(minBoundX, Math.min(maxBoundX, centerX + dirX * radiusFallback));
+    let bestY = Math.max(minBoundY, Math.min(maxBoundY, centerY + dirY * radiusFallback));
+    let bestScore = -Infinity;
+
+    for (let row = 0; row < grid.size; row += 1) {
+      for (let col = 0; col < grid.size; col += 1) {
+        if (getCell(grid, col, row) !== team.slot) continue;
+        const pos = cellToWorldCenter(grid, col, row);
+        const dx = pos.x - centerX;
+        const dy = pos.y - centerY;
+        const cornerWeight = Math.abs(dx) + Math.abs(dy) + Math.hypot(dx, dy) * 0.5;
+        const angleBias =
+          (dx * dirX + dy * dirY) * 0.15 + (idx % 2 === 1 ? dy * 0.02 : -dy * 0.02);
+        const score = cornerWeight + angleBias;
+        if (score > bestScore) {
+          bestScore = score;
+          bestX = pos.x;
+          bestY = pos.y;
+        }
+      }
+    }
+
+    const x = Math.max(minBoundX, Math.min(maxBoundX, bestX));
+    const y = Math.max(minBoundY, Math.min(maxBoundY, bestY));
+    return {
+      x,
+      y,
+      sweepCenterRad: Math.atan2(centerY - y, centerX - x),
+      sweepAmplitudeRad: Math.PI * 0.39
+    };
+  });
 }
 
-function getWheelDockPositions(teamCount: number): Array<{ x: number; y: number }> {
+function getWheelDockPosition(
+  anchor: CornerAnchor,
+  idx: number,
+  teamCount: number
+): { x: number; y: number } {
+  const centerX = ARENA_X + ARENA_SIZE * 0.5;
+  const centerY = ARENA_Y + ARENA_SIZE * 0.5;
   if (teamCount <= 2) {
-    return [
-      { x: 540, y: 288 },
-      { x: 540, y: 1472 }
-    ];
+    return { x: 540, y: anchor.y < centerY ? 288 : 1472 };
   }
   if (teamCount === 3) {
-    return [
+    const docks = [
       { x: 280, y: 288 },
       { x: 800, y: 288 },
       { x: 540, y: 1472 }
     ];
+    return docks[idx] ?? { x: 540, y: 1472 };
   }
-  return [
-    { x: 280, y: 288 },
-    { x: 800, y: 288 },
-    { x: 280, y: 1472 },
-    { x: 800, y: 1472 }
-  ];
+  return {
+    x: anchor.x < centerX ? 280 : 800,
+    y: anchor.y < centerY ? 288 : 1472
+  };
 }
 
 function computeBallRadius(grid: TerritoryGridState): number {
@@ -151,8 +185,10 @@ export class TerritoryBattleEngine {
 
   private initWorld(): void {
     const s = this.scenario;
-    const grid = createGrid(s.rules.gridSize, s.rules.mapLayout, s.teams.length);
+    const organicSeed = s.gameMode === 'swarm-clash' ? s.seed : undefined;
+    const grid = createGrid(s.rules.gridSize, s.rules.mapLayout, s.teams.length, organicSeed);
     const teams = s.teams.map((t) => ({ ...t }));
+    const cornerAnchors = computeTeamCornerAnchors(grid, teams);
     const stats: Record<string, TeamStats> = {};
 
     for (const team of teams) {
@@ -182,10 +218,9 @@ export class TerritoryBattleEngine {
 
     // Capital cores (mandatory in cannon-wheel, optional in pong-wars)
     if (s.gameMode === 'cannon-wheel' || (s.gameMode === 'pong-wars' && s.rules.capitalCores)) {
-      const anchors = getCornerAnchors(teams.length);
       for (let i = 0; i < teams.length; i += 1) {
         const team = teams[i]!;
-        const anchor = anchors[i]!;
+        const anchor = cornerAnchors[i]!;
         clearWallSafeZone(grid, anchor.x, anchor.y, 2.1, team.slot);
         cores.push({
           teamId: team.id,
@@ -250,12 +285,10 @@ export class TerritoryBattleEngine {
         }
       }
     } else if (s.gameMode === 'cannon-wheel') {
-      const anchors = getCornerAnchors(teams.length);
-      const docks = getWheelDockPositions(teams.length);
       for (let i = 0; i < teams.length; i += 1) {
         const team = teams[i]!;
-        const anchor = anchors[i]!;
-        const dock = docks[i]!;
+        const anchor = cornerAnchors[i]!;
+        const dock = getWheelDockPosition(anchor, i, teams.length);
         turrets.push({
           teamId: team.id,
           teamSlot: team.slot,
@@ -289,8 +322,9 @@ export class TerritoryBattleEngine {
           alive: true
         });
       }
-    } else if (s.gameMode === 'rps-arena') {
+    } else if (isUnitArenaMode(s.gameMode)) {
       const unitRadius = 19;
+      const startHp = s.gameMode === 'swarm-clash' ? s.rules.unitHp : 1;
       for (const team of teams) {
         const ownedCoords = this.collectOwnedSpawnCoords(grid, team.slot, unitRadius + 6);
         for (let u = 0; u < s.rules.unitsPerTeam; u += 1) {
@@ -318,7 +352,10 @@ export class TerritoryBattleEngine {
             vy: Math.sin(angle) * s.rules.unitSpeed,
             radius: unitRadius,
             convertFlash: 0,
-            convertCooldown: 0
+            convertCooldown: 0,
+            hp: startHp,
+            maxHp: startHp,
+            hitFlash: 0
           });
         }
       }
@@ -337,6 +374,8 @@ export class TerritoryBattleEngine {
       dominationPct: s.rules.dominationPct,
       effectiveDominationPct: s.rules.dominationPct,
       maxDurationSec: s.rules.maxDurationSec,
+      unitHp: s.rules.unitHp,
+      rpsRule: s.rules.rpsRule,
       endgameSurge: false,
       grid,
       teams,
@@ -434,6 +473,8 @@ export class TerritoryBattleEngine {
       this.stepCannonWheel(dt);
     } else if (this.state.gameMode === 'rps-arena') {
       this.stepRpsArena(dt);
+    } else if (this.state.gameMode === 'swarm-clash') {
+      this.stepSwarmArena(dt);
     }
 
     this.syncStats();
@@ -949,18 +990,7 @@ export class TerritoryBattleEngine {
     });
   }
 
-  private stepRpsArena(dt: number): void {
-    const res = stepRpsUnits(
-      this.state.rpsUnits,
-      this.rpsSpatialHash,
-      this.state.grid,
-      this.scenario.rules.unitSpeed,
-      this.scenario.rules.rpsRule,
-      this.state.endgameSurge,
-      dt,
-      this.rng
-    );
-
+  private applyUnitStepEvents(res: ReturnType<typeof stepRpsUnits>): number[] {
     for (let i = 0; i < res.captured.length; i += 1) {
       const cap = res.captured[i]!;
       const cellOwner = getCell(this.state.grid, cap.col, cap.row);
@@ -994,7 +1024,6 @@ export class TerritoryBattleEngine {
       });
     }
 
-    // Check endgame surge (only 2 active factions remaining)
     const activeSlots: number[] = [];
     for (let i = 0; i < this.state.teams.length; i += 1) {
       const slot = this.state.teams[i]!.slot;
@@ -1002,8 +1031,48 @@ export class TerritoryBattleEngine {
         activeSlots.push(slot);
       }
     }
+    return activeSlots;
+  }
+
+  private stepRpsArena(dt: number): void {
+    const res = stepRpsUnits(
+      this.state.rpsUnits,
+      this.rpsSpatialHash,
+      this.state.grid,
+      this.scenario.rules.unitSpeed,
+      this.scenario.rules.rpsRule,
+      this.state.endgameSurge,
+      dt,
+      this.rng
+    );
+    const activeSlots = this.applyUnitStepEvents(res);
 
     if (!this.state.endgameSurge && activeSlots.length === 2) {
+      this.state.endgameSurge = true;
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'endgame_surge',
+        remainingSlots: activeSlots
+      });
+    }
+  }
+
+  private stepSwarmArena(dt: number): void {
+    const res = stepSwarmUnits(
+      this.state.rpsUnits,
+      this.rpsSpatialHash,
+      this.state.grid,
+      this.scenario.rules.unitSpeed,
+      this.scenario.rules.rpsRule,
+      this.scenario.rules.unitHp,
+      this.state.endgameSurge,
+      dt,
+      this.rng
+    );
+    const activeSlots = this.applyUnitStepEvents(res);
+
+    const twoTeamFinal = this.state.teams.length > 2 && activeSlots.length === 2;
+    const lateSurge = this.state.elapsedSec >= this.state.maxDurationSec * 0.55;
+    if (!this.state.endgameSurge && (twoTeamFinal || lateSurge)) {
       this.state.endgameSurge = true;
       this.ledger.record(this.state.tick, this.state.elapsedSec, {
         type: 'endgame_surge',
@@ -1076,7 +1145,7 @@ export class TerritoryBattleEngine {
       stat.cellCount = cellCount;
       stat.sharePct = Number(((cellCount / totalPlayable) * 100).toFixed(1));
 
-      if (this.state.gameMode === 'rps-arena') {
+      if (isUnitArenaMode(this.state.gameMode)) {
         let uCount = 0;
         for (let u = 0; u < this.state.rpsUnits.length; u += 1) {
           if (this.state.rpsUnits[u]!.teamSlot === team.slot) {
@@ -1102,7 +1171,7 @@ export class TerritoryBattleEngine {
     const standings = this.computeStandings();
     const top = standings[0]!;
 
-    if (this.state.gameMode === 'rps-arena') {
+    if (isUnitArenaMode(this.state.gameMode)) {
       const aliveFactions = standings.filter((s) => s.unitCount > 0);
       if (aliveFactions.length <= 1) {
         this.finishMatch(aliveFactions[0] ?? top, 'last_faction', standings);
@@ -1133,7 +1202,7 @@ export class TerritoryBattleEngine {
   private computeStandings(): TeamStats[] {
     const list = Object.values(this.state.stats).map((s) => ({ ...s }));
     list.sort((a, b) => {
-      if (this.state.gameMode === 'rps-arena') {
+      if (isUnitArenaMode(this.state.gameMode)) {
         if (b.unitCount !== a.unitCount) return b.unitCount - a.unitCount;
         if (b.cellCount !== a.cellCount) return b.cellCount - a.cellCount;
       } else {

@@ -151,12 +151,12 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
         teamId: 'team-1',
         teamSlot: 1,
         color: '#FF4D2E',
-        x: core2.x - 40 - k * 12,
-        y: core2.y - 40 - k * 12,
+        x: core2.x - 28 - k * 8,
+        y: core2.y - 28 - k * 8,
         vx: 700,
         vy: 700,
         radius: 12,
-        power: 2,
+        power: 6,
         isBomb: false,
         ageSec: 0
       });

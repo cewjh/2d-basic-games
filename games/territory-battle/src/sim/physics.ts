@@ -484,6 +484,606 @@ export function stepProjectileOnGrid(
   return { alive: proj.power > 0, captured, bombBlast, coreHit };
 }
 
+function integrateUnitAndPaintTile(
+  u: RpsUnitEntity,
+  grid: TerritoryGridState,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  dt: number,
+  captured: CapturedCellInfo[]
+): void {
+  // 2 substeps + CELL_WALL AABB resolution
+  for (let s = 0; s < 2; s += 1) {
+    u.x += u.vx * (dt * 0.5);
+    u.y += u.vy * (dt * 0.5);
+
+    if (u.x < minX) {
+      u.x = minX;
+      u.vx = Math.abs(u.vx);
+    } else if (u.x > maxX) {
+      u.x = maxX;
+      u.vx = -Math.abs(u.vx);
+    }
+    if (u.y < minY) {
+      u.y = minY;
+      u.vy = Math.abs(u.vy);
+    } else if (u.y > maxY) {
+      u.y = maxY;
+      u.vy = -Math.abs(u.vy);
+    }
+
+    const cMin = Math.max(0, Math.floor((u.x - u.radius - ARENA_X) / grid.cellSize));
+    const cMax = Math.min(grid.size - 1, Math.floor((u.x + u.radius - ARENA_X) / grid.cellSize));
+    const rMin = Math.max(0, Math.floor((u.y - u.radius - ARENA_Y) / grid.cellSize));
+    const rMax = Math.min(grid.size - 1, Math.floor((u.y + u.radius - ARENA_Y) / grid.cellSize));
+    const rSq = u.radius * u.radius;
+
+    for (let r = rMin; r <= rMax; r += 1) {
+      for (let c = cMin; c <= cMax; c += 1) {
+        if (getCell(grid, c, r) !== CELL_WALL) {
+          continue;
+        }
+        const cx0 = ARENA_X + c * grid.cellSize;
+        const cy0 = ARENA_Y + r * grid.cellSize;
+        const closestX = Math.max(cx0, Math.min(u.x, cx0 + grid.cellSize));
+        const closestY = Math.max(cy0, Math.min(u.y, cy0 + grid.cellSize));
+        const dx = u.x - closestX;
+        const dy = u.y - closestY;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < rSq) {
+          if (distSq > 1e-6) {
+            const dist = Math.sqrt(distSq);
+            const nx = dx / dist;
+            const ny = dy / dist;
+            u.x += nx * (u.radius - dist);
+            u.y += ny * (u.radius - dist);
+            const dot = u.vx * nx + u.vy * ny;
+            if (dot < 0) {
+              u.vx -= 1.6 * dot * nx;
+              u.vy -= 1.6 * dot * ny;
+            }
+          } else {
+            const center = cellToWorldCenter(grid, c, r);
+            const ox = u.x - center.x;
+            const oy = u.y - center.y;
+            if (Math.abs(ox) >= Math.abs(oy)) {
+              u.x += (ox >= 0 ? 1 : -1) * u.radius;
+            } else {
+              u.y += (oy >= 0 ? 1 : -1) * u.radius;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Paint territory cell underneath unit
+  const cellCoord = worldToCell(grid, u.x, u.y);
+  const res = setCell(grid, cellCoord.col, cellCoord.row, u.teamSlot);
+  if (res.changed) {
+    const pos = cellToWorldCenter(grid, cellCoord.col, cellCoord.row);
+    captured.push({
+      col: cellCoord.col,
+      row: cellCoord.row,
+      previous: res.previous,
+      x: pos.x,
+      y: pos.y
+    });
+  }
+}
+
+function compactEliminatedUnits(units: RpsUnitEntity[], eliminatedSet: Set<RpsUnitEntity>): void {
+  if (eliminatedSet.size === 0) {
+    return;
+  }
+  let writeIdx = 0;
+  for (let i = 0; i < units.length; i += 1) {
+    const u = units[i]!;
+    if (!eliminatedSet.has(u)) {
+      units[writeIdx] = u;
+      writeIdx += 1;
+    }
+  }
+  units.length = writeIdx;
+}
+
+const CONTEXT_DIR_COUNT = 12;
+const CTX_COS = new Float64Array(CONTEXT_DIR_COUNT);
+const CTX_SIN = new Float64Array(CONTEXT_DIR_COUNT);
+for (let k = 0; k < CONTEXT_DIR_COUNT; k += 1) {
+  const angle = (k * Math.PI * 2) / CONTEXT_DIR_COUNT;
+  CTX_COS[k] = Math.cos(angle);
+  CTX_SIN[k] = Math.sin(angle);
+}
+const INTEREST_MAP = new Float64Array(CONTEXT_DIR_COUNT);
+const DANGER_MAP = new Float64Array(CONTEXT_DIR_COUNT);
+
+function writeContextDirectional(
+  map: Float64Array,
+  dirX: number,
+  dirY: number,
+  weight: number,
+  minDot = 0
+): void {
+  if (weight <= 0) return;
+  for (let k = 0; k < CONTEXT_DIR_COUNT; k += 1) {
+    const dot = dirX * CTX_COS[k]! + dirY * CTX_SIN[k]!;
+    if (dot > minDot) {
+      const candidate = dot * weight;
+      if (candidate > map[k]!) {
+        map[k] = candidate;
+      }
+    }
+  }
+}
+
+function addContextInterest(dirX: number, dirY: number, weight: number): void {
+  if (weight <= 0) return;
+  for (let k = 0; k < CONTEXT_DIR_COUNT; k += 1) {
+    const dot = dirX * CTX_COS[k]! + dirY * CTX_SIN[k]!;
+    if (dot > 0) {
+      INTEREST_MAP[k] = Math.min(2.4, INTEREST_MAP[k]! + dot * weight);
+    }
+  }
+}
+
+function computeSwarmEdge(
+  unit: RpsUnitEntity,
+  dirToOpponentX: number,
+  dirToOpponentY: number,
+  allySupportCount: number,
+  grid: TerritoryGridState,
+  rng: SeededRng
+): number {
+  const cell = worldToCell(grid, unit.x, unit.y);
+  const homeBonus = getCell(grid, cell.col, cell.row) === unit.teamSlot ? 0.75 : 0;
+  const allyBonus = Math.min(3, allySupportCount) * 0.28;
+  const vLen = Math.hypot(unit.vx, unit.vy) || 1;
+  const chargeDot = Math.max(0, (unit.vx / vLen) * dirToOpponentX + (unit.vy / vLen) * dirToOpponentY);
+  return homeBonus + allyBonus + chargeDot * 0.35 + rng.range(-0.45, 0.45);
+}
+
+/**
+ * Flexible 2-4 custom-team swarm simulation using 12-direction Context Steering
+ * and unified unitHp (1 = instant touch, 2-6 = HP combat with knockback).
+ */
+export function stepSwarmUnits(
+  units: RpsUnitEntity[],
+  spatialHash: SpatialHashGrid<RpsUnitEntity>,
+  grid: TerritoryGridState,
+  unitSpeed: number,
+  rpsRule: RpsRule,
+  unitHp: number,
+  endgameSurge: boolean,
+  dt: number,
+  rng: SeededRng
+): RpsStepResult {
+  const captured: CapturedCellInfo[] = [];
+  const conversions: RpsStepResult['conversions'] = [];
+  const eliminations: RpsStepResult['eliminations'] = [];
+
+  spatialHash.clear();
+  for (let i = 0; i < units.length; i += 1) {
+    spatialHash.insert(units[i]!);
+  }
+
+  const safeUnitHp = Math.max(1, Math.min(6, Math.round(unitHp)));
+  const nearby: RpsUnitEntity[] = [];
+  const chaseSpeed = unitSpeed * (endgameSurge ? 1.24 : 1.0);
+  const steerRadius = 280;
+  const minX = ARENA_X + 20;
+  const maxX = ARENA_X + ARENA_SIZE - 20;
+  const minY = ARENA_Y + 20;
+  const maxY = ARENA_Y + ARENA_SIZE - 20;
+
+  // Steering & movement pass (12-direction Interest / Danger context maps)
+  for (let i = 0; i < units.length; i += 1) {
+    const u = units[i]!;
+    if (u.convertFlash > 0) {
+      u.convertFlash = Math.max(0, u.convertFlash - dt);
+    }
+    if (u.convertCooldown > 0) {
+      u.convertCooldown = Math.max(0, u.convertCooldown - dt);
+    }
+    if (u.hitFlash && u.hitFlash > 0) {
+      u.hitFlash = Math.max(0, u.hitFlash - dt);
+    }
+
+    INTEREST_MAP.fill(0);
+    DANGER_MAP.fill(0);
+
+    spatialHash.query(u.x, u.y, steerRadius, nearby);
+
+    let hasLocalEnemy = false;
+    let allyCohesionX = 0;
+    let allyCohesionY = 0;
+    let allyAlignX = 0;
+    let allyAlignY = 0;
+    let allySquadCount = 0;
+    const isLowHpRetreat = safeUnitHp >= 2 && (u.hp ?? safeUnitHp) === 1;
+
+    for (let j = 0; j < nearby.length; j += 1) {
+      const other = nearby[j]!;
+      if (other === u) continue;
+
+      const dx = other.x - u.x;
+      const dy = other.y - u.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < 1e-4) continue;
+      const d = Math.sqrt(dSq);
+      const nx = dx / d;
+      const ny = dy / d;
+
+      if (other.teamSlot === u.teamSlot) {
+        const minSep = (u.radius + other.radius) * 1.65;
+        if (d < minSep) {
+          const push = ((minSep - d) / minSep) * 1.25;
+          writeContextDirectional(DANGER_MAP, nx, ny, push, 0.1);
+          addContextInterest(-nx, -ny, push * 0.55);
+        } else if (d < 155) {
+          allyCohesionX += nx;
+          allyCohesionY += ny;
+          const ov = Math.hypot(other.vx, other.vy) || 1;
+          allyAlignX += other.vx / ov;
+          allyAlignY += other.vy / ov;
+          allySquadCount += 1;
+        }
+      } else {
+        hasLocalEnemy = true;
+        const prox = (1 - Math.min(1, d / steerRadius)) * 1.15 + 0.35;
+        const otherMax = other.maxHp ?? safeUnitHp;
+        const otherHp = other.hp ?? otherMax;
+        const weakenedBonus = 1 + Math.max(0, otherMax - otherHp) * 0.25;
+        writeContextDirectional(INTEREST_MAP, nx, ny, prox * weakenedBonus, 0);
+
+        if (isLowHpRetreat && d < 95) {
+          writeContextDirectional(DANGER_MAP, nx, ny, 0.7 * (1 - d / 110), 0.15);
+        }
+      }
+    }
+
+    if (allySquadCount > 0) {
+      const cLen = Math.hypot(allyCohesionX, allyCohesionY);
+      if (cLen > 1e-4) {
+        addContextInterest(
+          allyCohesionX / cLen,
+          allyCohesionY / cLen,
+          isLowHpRetreat ? 0.55 : 0.24
+        );
+      }
+      const aLen = Math.hypot(allyAlignX, allyAlignY);
+      if (aLen > 1e-4) {
+        addContextInterest(allyAlignX / aLen, allyAlignY / aLen, 0.18);
+      }
+    }
+
+    // Global nearest enemy fallback so active units always push toward surviving opponents
+    if (!hasLocalEnemy) {
+      let bestDistSq = Infinity;
+      let bestDx = 0;
+      let bestDy = 0;
+      for (let j = 0; j < units.length; j += 1) {
+        const other = units[j]!;
+        if (other.teamSlot === u.teamSlot) continue;
+        const dx = other.x - u.x;
+        const dy = other.y - u.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestDx = dx;
+          bestDy = dy;
+        }
+      }
+      if (bestDistSq < Infinity && bestDistSq > 1e-4) {
+        const d = Math.sqrt(bestDistSq);
+        writeContextDirectional(INTEREST_MAP, bestDx / d, bestDy / d, 1.25, 0);
+      }
+    }
+
+    // Boundary and obstacle wall danger so units glide smoothly around borders and pillars
+    const wallMargin = 46;
+    if (u.x - ARENA_X < wallMargin) {
+      writeContextDirectional(DANGER_MAP, -1, 0, ((wallMargin - (u.x - ARENA_X)) / wallMargin) * 1.35, 0.15);
+    }
+    if (ARENA_X + ARENA_SIZE - u.x < wallMargin) {
+      writeContextDirectional(
+        DANGER_MAP,
+        1,
+        0,
+        ((wallMargin - (ARENA_X + ARENA_SIZE - u.x)) / wallMargin) * 1.35,
+        0.15
+      );
+    }
+    if (u.y - ARENA_Y < wallMargin) {
+      writeContextDirectional(DANGER_MAP, 0, -1, ((wallMargin - (u.y - ARENA_Y)) / wallMargin) * 1.35, 0.15);
+    }
+    if (ARENA_Y + ARENA_SIZE - u.y < wallMargin) {
+      writeContextDirectional(
+        DANGER_MAP,
+        0,
+        1,
+        ((wallMargin - (ARENA_Y + ARENA_SIZE - u.y)) / wallMargin) * 1.35,
+        0.15
+      );
+    }
+
+    const obsSpan = Math.ceil((wallMargin + grid.cellSize * 0.5) / grid.cellSize);
+    const cellCoord = worldToCell(grid, u.x, u.y);
+    for (let dr = -obsSpan; dr <= obsSpan; dr += 1) {
+      for (let dc = -obsSpan; dc <= obsSpan; dc += 1) {
+        const c = cellCoord.col + dc;
+        const r = cellCoord.row + dr;
+        if (c < 0 || c >= grid.size || r < 0 || r >= grid.size) continue;
+        if (getCell(grid, c, r) !== CELL_WALL) continue;
+        const wp = cellToWorldCenter(grid, c, r);
+        const wdx = wp.x - u.x;
+        const wdy = wp.y - u.y;
+        const wDist = Math.hypot(wdx, wdy);
+        const clearDist = wDist - (u.radius + grid.cellSize * 0.5);
+        if (wDist > 1e-4 && clearDist < wallMargin) {
+          const wWeight = Math.max(0, (wallMargin - clearDist) / wallMargin) * 1.35;
+          writeContextDirectional(DANGER_MAP, wdx / wDist, wdy / wDist, wWeight, 0.15);
+        }
+      }
+    }
+
+    // Evaluate safe slots (mask out directions >= 0.85 danger)
+    let minDanger = Infinity;
+    let hasSafe = false;
+    for (let k = 0; k < CONTEXT_DIR_COUNT; k += 1) {
+      const dg = DANGER_MAP[k]!;
+      if (dg < minDanger) minDanger = dg;
+      if (dg < 0.85) hasSafe = true;
+    }
+
+    let dirX = 0;
+    let dirY = 0;
+    for (let k = 0; k < CONTEXT_DIR_COUNT; k += 1) {
+      const dg = DANGER_MAP[k]!;
+      if (hasSafe ? dg >= 0.85 : dg > minDanger + 0.05) {
+        continue;
+      }
+      const eff = Math.max(0.02, INTEREST_MAP[k]! - dg * 0.45);
+      dirX += CTX_COS[k]! * eff;
+      dirY += CTX_SIN[k]! * eff;
+    }
+
+    dirX += rng.range(-0.08, 0.08);
+    dirY += rng.range(-0.08, 0.08);
+
+    const dirLen = Math.hypot(dirX, dirY);
+    let desiredVx = u.vx;
+    let desiredVy = u.vy;
+    if (dirLen > 1e-4) {
+      desiredVx = (dirX / dirLen) * chaseSpeed;
+      desiredVy = (dirY / dirLen) * chaseSpeed;
+    }
+
+    const blend = Math.min(1, dt * 8.5);
+    u.vx += (desiredVx - u.vx) * blend;
+    u.vy += (desiredVy - u.vy) * blend;
+    const vLen = Math.hypot(u.vx, u.vy) || 1;
+    u.vx = (u.vx / vLen) * chaseSpeed;
+    u.vy = (u.vy / vLen) * chaseSpeed;
+
+    integrateUnitAndPaintTile(u, grid, minX, maxX, minY, maxY, dt, captured);
+  }
+
+  // Pairwise unified clash resolution
+  spatialHash.clear();
+  const indexByUnit = new Map<RpsUnitEntity, number>();
+  for (let i = 0; i < units.length; i += 1) {
+    const unit = units[i]!;
+    spatialHash.insert(unit);
+    indexByUnit.set(unit, i);
+  }
+
+  const eliminatedSet = new Set<RpsUnitEntity>();
+  const clashedSet = new Set<RpsUnitEntity>();
+  const pendingConversions: Array<{ winner: RpsUnitEntity; loser: RpsUnitEntity; nx: number; ny: number }> = [];
+  const supportBuf: RpsUnitEntity[] = [];
+
+  for (let i = 0; i < units.length; i += 1) {
+    const a = units[i]!;
+    if (eliminatedSet.has(a)) continue;
+
+    spatialHash.query(a.x, a.y, 44, nearby);
+    for (let j = 0; j < nearby.length; j += 1) {
+      const b = nearby[j]!;
+      const jIdx = indexByUnit.get(b);
+      if (jIdx === undefined || jIdx <= i || eliminatedSet.has(b) || eliminatedSet.has(a)) {
+        continue;
+      }
+
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const hitDist = a.radius + b.radius;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > hitDist * hitDist) continue;
+
+      const dist = Math.sqrt(dSq) || 1;
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      if (
+        a.teamSlot !== b.teamSlot &&
+        a.convertCooldown <= 0 &&
+        b.convertCooldown <= 0 &&
+        a.convertFlash <= 0 &&
+        b.convertFlash <= 0 &&
+        !clashedSet.has(a) &&
+        !clashedSet.has(b)
+      ) {
+        clashedSet.add(a);
+        clashedSet.add(b);
+
+        // Count local ally support within 96 px (excluding self)
+        let alliesA = 0;
+        let alliesB = 0;
+        spatialHash.query((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, 118, supportBuf);
+        for (let k = 0; k < supportBuf.length; k += 1) {
+          const s = supportBuf[k]!;
+          if (s === a || s === b || eliminatedSet.has(s)) continue;
+          if (s.teamSlot === a.teamSlot && Math.hypot(s.x - a.x, s.y - a.y) <= 96) {
+            alliesA += 1;
+          } else if (s.teamSlot === b.teamSlot && Math.hypot(s.x - b.x, s.y - b.y) <= 96) {
+            alliesB += 1;
+          }
+        }
+
+        const edgeA = computeSwarmEdge(a, nx, ny, alliesA, grid, rng);
+        const edgeB = computeSwarmEdge(b, -nx, -ny, alliesB, grid, rng);
+        const aWins = edgeA >= edgeB;
+        const winner = aWins ? a : b;
+        const loser = aWins ? b : a;
+        const winSign = aWins ? 1 : -1;
+        const margin = Math.abs(edgeA - edgeB);
+
+        if (safeUnitHp <= 1) {
+          loser.hp = 0;
+          if (rpsRule === 'conversion') {
+            pendingConversions.push({ winner, loser, nx: nx * winSign, ny: ny * winSign });
+          } else {
+            winner.convertCooldown = 0.32;
+            eliminatedSet.add(loser);
+            const lCell = worldToCell(grid, loser.x, loser.y);
+            const dirs: ReadonlyArray<readonly [number, number]> = [
+              [0, 0],
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1]
+            ];
+            for (const [dc, dr] of dirs) {
+              const pRes = setCell(grid, lCell.col + dc, lCell.row + dr, winner.teamSlot);
+              if (pRes.changed) {
+                const pos = cellToWorldCenter(grid, lCell.col + dc, lCell.row + dr);
+                captured.push({
+                  col: lCell.col + dc,
+                  row: lCell.row + dr,
+                  previous: pRes.previous,
+                  x: pos.x,
+                  y: pos.y
+                });
+              }
+            }
+            eliminations.push({
+              winnerSlot: winner.teamSlot,
+              loserSlot: loser.teamSlot,
+              x: loser.x,
+              y: loser.y,
+              color: winner.color
+            });
+          }
+        } else {
+          const dmgToLoser = margin >= 0.9 ? 2 : 1;
+          const dmgToWinner = margin >= 1.1 ? 0 : 1;
+          const prevLoserHp = loser.hp ?? safeUnitHp;
+          const prevWinnerHp = winner.hp ?? safeUnitHp;
+          loser.hp = Math.max(0, prevLoserHp - dmgToLoser);
+          loser.hitFlash = 0.16;
+          winner.hp =
+            loser.hp <= 0
+              ? Math.max(1, prevWinnerHp - dmgToWinner)
+              : Math.max(0, prevWinnerHp - dmgToWinner);
+          if (dmgToWinner > 0) {
+            winner.hitFlash = 0.14;
+          }
+          winner.convertCooldown = 0.24;
+          loser.convertCooldown = 0.24;
+
+          // Elastic separation & knockback
+          const knockX = nx * winSign;
+          const knockY = ny * winSign;
+          winner.x = Math.max(minX, Math.min(maxX, winner.x - knockX * 8));
+          winner.y = Math.max(minY, Math.min(maxY, winner.y - knockY * 8));
+          loser.x = Math.max(minX, Math.min(maxX, loser.x + knockX * 8));
+          loser.y = Math.max(minY, Math.min(maxY, loser.y + knockY * 8));
+          winner.vx = -knockX * chaseSpeed;
+          winner.vy = -knockY * chaseSpeed;
+          loser.vx = knockX * chaseSpeed;
+          loser.vy = knockY * chaseSpeed;
+
+          if (loser.hp <= 0) {
+            if (rpsRule === 'conversion') {
+              pendingConversions.push({ winner, loser, nx: knockX, ny: knockY });
+            } else {
+              eliminatedSet.add(loser);
+              const lCell = worldToCell(grid, loser.x, loser.y);
+              const pRes = setCell(grid, lCell.col, lCell.row, winner.teamSlot);
+              if (pRes.changed) {
+                const pos = cellToWorldCenter(grid, lCell.col, lCell.row);
+                captured.push({
+                  col: lCell.col,
+                  row: lCell.row,
+                  previous: pRes.previous,
+                  x: pos.x,
+                  y: pos.y
+                });
+              }
+              eliminations.push({
+                winnerSlot: winner.teamSlot,
+                loserSlot: loser.teamSlot,
+                x: loser.x,
+                y: loser.y,
+                color: winner.color
+              });
+            }
+          }
+        }
+      }
+
+      if (!eliminatedSet.has(a) && !eliminatedSet.has(b)) {
+        const overlap = (hitDist - dist) * 0.85;
+        if (overlap > 0) {
+          a.x = Math.max(minX, Math.min(maxX, a.x - nx * overlap));
+          a.y = Math.max(minY, Math.min(maxY, a.y - ny * overlap));
+          b.x = Math.max(minX, Math.min(maxX, b.x + nx * overlap));
+          b.y = Math.max(minY, Math.min(maxY, b.y + ny * overlap));
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < pendingConversions.length; i += 1) {
+    const { winner, loser, nx, ny } = pendingConversions[i]!;
+    const prevSlot = loser.teamSlot;
+    loser.teamSlot = winner.teamSlot;
+    loser.teamId = winner.teamId;
+    loser.color = winner.color;
+    loser.accentColor = winner.accentColor;
+    loser.avatarUrl = winner.avatarUrl;
+    loser.emblem = winner.emblem;
+    loser.hp = safeUnitHp;
+    loser.maxHp = safeUnitHp;
+    loser.hitFlash = 0;
+    loser.convertFlash = 0.65;
+    loser.convertCooldown = safeUnitHp <= 1 ? 0.38 : 0.24;
+    winner.convertCooldown = safeUnitHp <= 1 ? 0.38 : 0.24;
+
+    winner.x = Math.max(minX, Math.min(maxX, winner.x - nx * 14));
+    winner.y = Math.max(minY, Math.min(maxY, winner.y - ny * 14));
+    loser.x = Math.max(minX, Math.min(maxX, loser.x + nx * 14));
+    loser.y = Math.max(minY, Math.min(maxY, loser.y + ny * 14));
+    loser.vx = nx * chaseSpeed;
+    loser.vy = ny * chaseSpeed;
+
+    conversions.push({
+      winnerSlot: winner.teamSlot,
+      loserSlot: prevSlot,
+      x: loser.x,
+      y: loser.y,
+      color: winner.color
+    });
+  }
+
+  compactEliminatedUnits(units, eliminatedSet);
+
+  return { captured, conversions, eliminations };
+}
+
 /**
  * Cyclic RPS dominance: 1 (Taş) beats 3 (Makas), 3 (Makas) beats 2 (Kağıt), 2 (Kağıt) beats 1 (Taş).
  */
@@ -669,84 +1269,7 @@ export function stepRpsUnits(
     u.vx = (u.vx / vLen) * targetSpeed;
     u.vy = (u.vy / vLen) * targetSpeed;
 
-    // 2 substeps + CELL_WALL AABB resolution
-    for (let s = 0; s < 2; s += 1) {
-      u.x += u.vx * (dt * 0.5);
-      u.y += u.vy * (dt * 0.5);
-
-      if (u.x < minX) {
-        u.x = minX;
-        u.vx = Math.abs(u.vx);
-      } else if (u.x > maxX) {
-        u.x = maxX;
-        u.vx = -Math.abs(u.vx);
-      }
-      if (u.y < minY) {
-        u.y = minY;
-        u.vy = Math.abs(u.vy);
-      } else if (u.y > maxY) {
-        u.y = maxY;
-        u.vy = -Math.abs(u.vy);
-      }
-
-      const cMin = Math.max(0, Math.floor((u.x - u.radius - ARENA_X) / grid.cellSize));
-      const cMax = Math.min(grid.size - 1, Math.floor((u.x + u.radius - ARENA_X) / grid.cellSize));
-      const rMin = Math.max(0, Math.floor((u.y - u.radius - ARENA_Y) / grid.cellSize));
-      const rMax = Math.min(grid.size - 1, Math.floor((u.y + u.radius - ARENA_Y) / grid.cellSize));
-      const rSq = u.radius * u.radius;
-
-      for (let r = rMin; r <= rMax; r += 1) {
-        for (let c = cMin; c <= cMax; c += 1) {
-          if (getCell(grid, c, r) !== CELL_WALL) {
-            continue;
-          }
-          const cx0 = ARENA_X + c * grid.cellSize;
-          const cy0 = ARENA_Y + r * grid.cellSize;
-          const closestX = Math.max(cx0, Math.min(u.x, cx0 + grid.cellSize));
-          const closestY = Math.max(cy0, Math.min(u.y, cy0 + grid.cellSize));
-          const dx = u.x - closestX;
-          const dy = u.y - closestY;
-          const distSq = dx * dx + dy * dy;
-          if (distSq < rSq) {
-            if (distSq > 1e-6) {
-              const dist = Math.sqrt(distSq);
-              const nx = dx / dist;
-              const ny = dy / dist;
-              u.x += nx * (u.radius - dist);
-              u.y += ny * (u.radius - dist);
-              const dot = u.vx * nx + u.vy * ny;
-              if (dot < 0) {
-                u.vx -= 1.6 * dot * nx;
-                u.vy -= 1.6 * dot * ny;
-              }
-            } else {
-              const center = cellToWorldCenter(grid, c, r);
-              const ox = u.x - center.x;
-              const oy = u.y - center.y;
-              if (Math.abs(ox) >= Math.abs(oy)) {
-                u.x += (ox >= 0 ? 1 : -1) * u.radius;
-              } else {
-                u.y += (oy >= 0 ? 1 : -1) * u.radius;
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // Paint territory cell underneath unit
-    const cellCoord = worldToCell(grid, u.x, u.y);
-    const res = setCell(grid, cellCoord.col, cellCoord.row, u.teamSlot);
-    if (res.changed) {
-      const pos = cellToWorldCenter(grid, cellCoord.col, cellCoord.row);
-      captured.push({
-        col: cellCoord.col,
-        row: cellCoord.row,
-        previous: res.previous,
-        x: pos.x,
-        y: pos.y
-      });
-    }
+    integrateUnitAndPaintTile(u, grid, minX, maxX, minY, maxY, dt, captured);
   }
 
   // Rebuild hash with post-step positions for exact symmetric contact resolution
@@ -874,17 +1397,7 @@ export function stepRpsUnits(
     });
   }
 
-  if (eliminatedSet.size > 0) {
-    let writeIdx = 0;
-    for (let i = 0; i < units.length; i += 1) {
-      const u = units[i]!;
-      if (!eliminatedSet.has(u)) {
-        units[writeIdx] = u;
-        writeIdx += 1;
-      }
-    }
-    units.length = writeIdx;
-  }
+  compactEliminatedUnits(units, eliminatedSet);
 
   return { captured, conversions, eliminations };
 }

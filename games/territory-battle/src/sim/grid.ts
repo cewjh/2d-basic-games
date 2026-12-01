@@ -1,8 +1,8 @@
+import { createRng } from '@games/core';
 import {
   ARENA_SIZE,
   ARENA_X,
   ARENA_Y,
-  CELL_NEUTRAL,
   CELL_WALL,
   type GridSize,
   type MapLayout,
@@ -13,57 +13,99 @@ function clampInt(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function assignQuadrantSlot(col: number, row: number, size: number, teamCount: number): number {
-  const half = size / 2;
-  const right = col >= half;
-  const bottom = row >= half;
-  if (teamCount <= 2) {
-    return right === bottom ? 1 : 2;
-  }
-  if (teamCount === 3) {
-    if (!right && !bottom) return 1;
-    if (right && !bottom) return 2;
-    if (!right && bottom) return 3;
-    return CELL_NEUTRAL;
-  }
-  if (!right && !bottom) return 1;
-  if (right && !bottom) return 2;
-  if (!right && bottom) return 3;
-  return 4;
-}
-
-function assignSplitSlot(col: number, size: number, teamCount: number): number {
-  const band = Math.floor((col * teamCount) / size);
-  return clampInt(band + 1, 1, teamCount);
-}
-
 /**
- * 120-degree symmetric 3-sector partition around the arena center so every
- * faction shares an equal boundary with both other factions (critical for RPS).
+ * Computes the canonical symmetric radial angle for team `index` among `teamCount` teams.
+ * Produces Left/Right for N=2, 120-deg tri-sectors for N=3, and 4 corners for N=4.
  */
-function assignTriSectorSlot(col: number, row: number, size: number): number {
-  const half = size / 2;
-  const dx = col + 0.5 - half;
-  const dy = row + 0.5 - half;
-  const angle = Math.atan2(dy, dx);
-  // Rotate so slot 1 occupies the top/upper-left, slot 2 upper-right, slot 3 bottom
-  const norm = ((angle + Math.PI * 0.5) + Math.PI * 2) % (Math.PI * 2);
-  if (norm < (Math.PI * 2) / 3) return 2;
-  if (norm < (Math.PI * 4) / 3) return 3;
-  return 1;
+export function computeTeamAngle(index: number, teamCount: number): number {
+  const safeN = Math.max(1, teamCount);
+  const base = -Math.PI + ((safeN - 2) / safeN) * (Math.PI / 2);
+  return base + (index * Math.PI * 2) / safeN;
 }
 
-function assignAsymmetricSlot(col: number, row: number, size: number, teamCount: number): number {
-  const strongholdSide = Math.max(3, Math.round(size * Math.sqrt(0.12)));
-  if (col < strongholdSide && row < strongholdSide) {
-    return 1;
+function generateDynamicVoronoiSeeds(
+  size: number,
+  teamCount: number,
+  organicSeed?: number
+): Array<{ x: number; y: number }> {
+  const half = size / 2;
+  const seeds: Array<{ x: number; y: number }> = [];
+  const rng = organicSeed !== undefined ? createRng(organicSeed) : null;
+  const rotOffset = rng ? rng.range(0, Math.PI * 2) : 0;
+
+  for (let k = 0; k < teamCount; k += 1) {
+    const baseAngle = computeTeamAngle(k, teamCount) + rotOffset;
+    const angle = rng ? baseAngle + rng.range(-0.18, 0.18) : baseAngle;
+    const radius = rng ? size * rng.range(0.24, 0.36) : size * 0.32;
+    seeds.push({
+      x: half + Math.cos(angle) * radius,
+      y: half + Math.sin(angle) * radius
+    });
   }
-  if (teamCount <= 2) {
-    return 2;
+  return seeds;
+}
+
+function assignVoronoiWithLloyd(
+  cells: Uint8Array,
+  size: number,
+  teamCount: number,
+  startSlot: number,
+  organicSeed?: number,
+  isMasked?: (col: number, row: number) => boolean
+): void {
+  if (teamCount <= 1) {
+    for (let row = 0; row < size; row += 1) {
+      for (let col = 0; col < size; col += 1) {
+        if (isMasked?.(col, row)) continue;
+        cells[row * size + col] = startSlot;
+      }
+    }
+    return;
   }
-  const opponents = teamCount - 1;
-  const band = Math.floor((row * opponents) / size);
-  return clampInt(band + 2, 2, teamCount);
+
+  const seeds = generateDynamicVoronoiSeeds(size, teamCount, organicSeed);
+  const iterations = organicSeed !== undefined ? 3 : 1;
+  const sumX = new Float64Array(teamCount);
+  const sumY = new Float64Array(teamCount);
+  const counts = new Int32Array(teamCount);
+
+  for (let iter = 0; iter < iterations; iter += 1) {
+    sumX.fill(0);
+    sumY.fill(0);
+    counts.fill(0);
+
+    for (let row = 0; row < size; row += 1) {
+      const py = row + 0.5;
+      for (let col = 0; col < size; col += 1) {
+        if (isMasked?.(col, row)) continue;
+        const px = col + 0.5;
+        let bestIdx = 0;
+        let bestDistSq = Infinity;
+        for (let k = 0; k < teamCount; k += 1) {
+          const dx = px - seeds[k]!.x;
+          const dy = py - seeds[k]!.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestIdx = k;
+          }
+        }
+        cells[row * size + col] = startSlot + bestIdx;
+        sumX[bestIdx] = (sumX[bestIdx] ?? 0) + px;
+        sumY[bestIdx] = (sumY[bestIdx] ?? 0) + py;
+        counts[bestIdx] = (counts[bestIdx] ?? 0) + 1;
+      }
+    }
+
+    if (iter < iterations - 1) {
+      for (let k = 0; k < teamCount; k += 1) {
+        if (counts[k]! > 0) {
+          seeds[k]!.x = sumX[k]! / counts[k]!;
+          seeds[k]!.y = sumY[k]! / counts[k]!;
+        }
+      }
+    }
+  }
 }
 
 function paintSquareWall(
@@ -87,35 +129,30 @@ function paintSquareWall(
 export function createGrid(
   size: GridSize,
   layout: MapLayout,
-  teamCount: number
+  teamCount: number,
+  organicSeed?: number
 ): TerritoryGridState {
-  const safeTeams = clampInt(teamCount, 2, 4);
+  const safeTeams = clampInt(teamCount, 1, 8);
   const cells = new Uint8Array(size * size);
   const cellSize = ARENA_SIZE / size;
 
-  for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      const idx = row * size + col;
-      switch (layout) {
-        case 'quadrants':
-        case 'cross-walls':
-          cells[idx] = assignQuadrantSlot(col, row, size, safeTeams);
-          break;
-        case 'asymmetric':
-          cells[idx] = assignAsymmetricSlot(col, row, size, safeTeams);
-          break;
-        case 'pillars':
-          cells[idx] =
-            safeTeams === 3
-              ? assignTriSectorSlot(col, row, size)
-              : assignSplitSlot(col, size, safeTeams);
-          break;
-        case 'split':
-        default:
-          cells[idx] = assignSplitSlot(col, size, safeTeams);
-          break;
+  if (layout === 'asymmetric' && safeTeams >= 2) {
+    const strongholdSide = Math.max(3, Math.round(size * Math.sqrt(0.12)));
+    for (let row = 0; row < strongholdSide; row += 1) {
+      for (let col = 0; col < strongholdSide; col += 1) {
+        cells[row * size + col] = 1;
       }
     }
+    assignVoronoiWithLloyd(
+      cells,
+      size,
+      safeTeams - 1,
+      2,
+      organicSeed,
+      (col, row) => col < strongholdSide && row < strongholdSide
+    );
+  } else {
+    assignVoronoiWithLloyd(cells, size, safeTeams, 1, organicSeed);
   }
 
   if (layout === 'pillars') {
