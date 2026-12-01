@@ -14,6 +14,7 @@ import {
   SIM_HZ,
   TerritoryBattleEngine,
   cellToWorldCenter,
+  countTeamCells,
   createGrid,
   getCell,
   normalizeVelocityWithAntiAxisLock,
@@ -519,5 +520,39 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
     expect(core1.alive).toBe(false);
     expect(state.balls.some((b) => b.teamSlot === 1)).toBe(false);
     expect(Math.hypot(survivor.x - prevX, survivor.y - prevY)).toBeGreaterThan(0);
+  });
+
+  it('assigns balanced 120-degree sectors with direct 3-way adjacency for 3-faction pillars RPS layout', () => {
+    const grid = createGrid(32, 'pillars', 3);
+    const counts = countTeamCells(grid, 3);
+    const totalPlayable = counts[1]! + counts[2]! + counts[3]!;
+    for (const slot of [1, 2, 3]) {
+      const share = counts[slot]! / totalPlayable;
+      expect(share).toBeGreaterThanOrEqual(0.3);
+      expect(share).toBeLessThanOrEqual(0.36);
+    }
+
+    const adj = new Set<string>();
+    for (let r = 0; r < grid.size; r += 1) {
+      for (let c = 0; c < grid.size; c += 1) {
+        const a = grid.cells[r * grid.size + c]!;
+        if (a < 1 || a > 3) continue;
+        if (c + 1 < grid.size) {
+          const b = grid.cells[r * grid.size + (c + 1)]!;
+          if (b >= 1 && b <= 3 && a !== b) {
+            adj.add(a < b ? `${a}-${b}` : `${b}-${a}`);
+          }
+        }
+        if (r + 1 < grid.size) {
+          const b = grid.cells[(r + 1) * grid.size + c]!;
+          if (b >= 1 && b <= 3 && a !== b) {
+            adj.add(a < b ? `${a}-${b}` : `${b}-${a}`);
+          }
+        }
+      }
+    }
+    expect(adj.has('1-2')).toBe(true);
+    expect(adj.has('2-3')).toBe(true);
+    expect(adj.has('1-3')).toBe(true);
   });
 });

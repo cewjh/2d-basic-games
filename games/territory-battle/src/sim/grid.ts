@@ -37,6 +37,22 @@ function assignSplitSlot(col: number, size: number, teamCount: number): number {
   return clampInt(band + 1, 1, teamCount);
 }
 
+/**
+ * 120-degree symmetric 3-sector partition around the arena center so every
+ * faction shares an equal boundary with both other factions (critical for RPS).
+ */
+function assignTriSectorSlot(col: number, row: number, size: number): number {
+  const half = size / 2;
+  const dx = col + 0.5 - half;
+  const dy = row + 0.5 - half;
+  const angle = Math.atan2(dy, dx);
+  // Rotate so slot 1 occupies the top/upper-left, slot 2 upper-right, slot 3 bottom
+  const norm = ((angle + Math.PI * 0.5) + Math.PI * 2) % (Math.PI * 2);
+  if (norm < (Math.PI * 2) / 3) return 2;
+  if (norm < (Math.PI * 4) / 3) return 3;
+  return 1;
+}
+
 function assignAsymmetricSlot(col: number, row: number, size: number, teamCount: number): number {
   const strongholdSide = Math.max(3, Math.round(size * Math.sqrt(0.12)));
   if (col < strongholdSide && row < strongholdSide) {
@@ -89,6 +105,11 @@ export function createGrid(
           cells[idx] = assignAsymmetricSlot(col, row, size, safeTeams);
           break;
         case 'pillars':
+          cells[idx] =
+            safeTeams === 3
+              ? assignTriSectorSlot(col, row, size)
+              : assignSplitSlot(col, size, safeTeams);
+          break;
         case 'split':
         default:
           cells[idx] = assignSplitSlot(col, size, safeTeams);

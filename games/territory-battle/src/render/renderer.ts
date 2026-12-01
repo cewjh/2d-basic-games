@@ -641,52 +641,75 @@ export class TerritoryBattleRenderer {
     ctx.restore();
   }
 
+  private traceRpsUnitShape(
+    ctx: CanvasRenderingContext2D,
+    emblem: SimState['rpsUnits'][number]['emblem'],
+    x: number,
+    y: number,
+    r: number
+  ): void {
+    ctx.beginPath();
+    if (emblem === 'rock') {
+      const hexR = r * 1.06;
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i * Math.PI) / 3 - Math.PI / 6;
+        const px = x + Math.cos(a) * hexR;
+        const py = y + Math.sin(a) * hexR;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      return;
+    }
+    if (emblem === 'paper') {
+      const half = r * 0.88;
+      ctx.roundRect(x - half, y - half, half * 2, half * 2, r * 0.28);
+      return;
+    }
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+
   private renderRpsUnit(ctx: CanvasRenderingContext2D, u: SimState['rpsUnits'][number]): void {
     ctx.save();
     const r = u.radius;
 
-    // Ground shadow
+    // Ground shadow matching distinct unit silhouette
     ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-    ctx.beginPath();
-    ctx.arc(u.x + 1.5, u.y + 3, r + 1.5, 0, Math.PI * 2);
+    this.traceRpsUnitShape(ctx, u.emblem, u.x + 1.5, u.y + 3, r + 1.5);
     ctx.fill();
 
     const avatarImg = this.avatars.get(u.avatarUrl);
     if (avatarImg) {
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
+      this.traceRpsUnitShape(ctx, u.emblem, u.x, u.y, r);
       ctx.clip();
       ctx.drawImage(avatarImg, u.x - r, u.y - r, r * 2, r * 2);
       ctx.restore();
     } else {
-      // Dark inner disc makes Rock/Paper/Scissors silhouette pop over any territory color
-      ctx.fillStyle = u.convertFlash > 0 ? '#F3F4F6' : '#14161B';
-      ctx.beginPath();
-      ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
+      // Vibrant team-colored body with distinct outer silhouette + crisp contrast emblem
+      ctx.fillStyle = u.convertFlash > 0 ? mixHex(u.color, '#FFFFFF', 0.35) : u.color;
+      this.traceRpsUnitShape(ctx, u.emblem, u.x, u.y, r);
       ctx.fill();
 
-      ctx.strokeStyle = u.color;
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.arc(u.x, u.y, r - 2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#0D0E11';
+      ctx.lineWidth = 3;
+      this.traceRpsUnitShape(ctx, u.emblem, u.x, u.y, r);
       ctx.stroke();
 
-      drawProceduralEmblem(
-        ctx,
-        u.emblem,
-        u.x,
-        u.y,
-        r * 0.88,
-        u.convertFlash > 0 ? '#0B1020' : '#F3F4F6'
-      );
+      drawProceduralEmblem(ctx, u.emblem, u.x, u.y, r * 1.12, getContrastInk(u.color));
     }
 
-    ctx.strokeStyle = u.convertFlash > 0 ? '#FFFFFF' : '#F3F4F6';
-    ctx.lineWidth = u.convertFlash > 0 ? 3 : 1.6;
-    ctx.beginPath();
-    ctx.arc(u.x, u.y, r + 0.5, 0, Math.PI * 2);
-    ctx.stroke();
+    if (u.convertFlash > 0) {
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3.5;
+      this.traceRpsUnitShape(ctx, u.emblem, u.x, u.y, r + 4);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#F3F4F6';
+      ctx.lineWidth = 1.8;
+      this.traceRpsUnitShape(ctx, u.emblem, u.x, u.y, r + 1);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

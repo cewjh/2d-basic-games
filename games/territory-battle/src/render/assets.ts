@@ -165,35 +165,65 @@ export function drawProceduralEmblem(
       ctx.lineTo(-r * 0.35, r * 0.72);
       ctx.closePath();
       ctx.fill();
+
+      // Faceted rock highlight & crack detail for instant stone readability
+      ctx.strokeStyle =
+        strokeColor.toUpperCase() === '#0B1020' || strokeColor.toUpperCase() === '#0D0E11'
+          ? 'rgba(255, 255, 255, 0.35)'
+          : 'rgba(13, 14, 17, 0.45)';
+      ctx.lineWidth = Math.max(1.2, radius * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, -r * 0.72);
+      ctx.lineTo(-r * 0.02, -r * 0.08);
+      ctx.lineTo(r * 0.78, -r * 0.04);
+      ctx.moveTo(-r * 0.02, -r * 0.08);
+      ctx.lineTo(-r * 0.26, r * 0.64);
+      ctx.stroke();
       break;
     }
     case 'paper': {
-      ctx.fillStyle = 'rgba(243, 244, 246, 0.92)';
+      const darkInk =
+        strokeColor.toUpperCase() === '#0B1020' || strokeColor.toUpperCase() === '#0D0E11';
+      ctx.fillStyle = strokeColor;
       ctx.beginPath();
-      ctx.roundRect(-r * 0.62, -r * 0.78, r * 1.24, r * 1.56, r * 0.18);
+      ctx.moveTo(-r * 0.6, -r * 0.78);
+      ctx.lineTo(r * 0.24, -r * 0.78);
+      ctx.lineTo(r * 0.64, -r * 0.38);
+      ctx.lineTo(r * 0.64, r * 0.78);
+      ctx.lineTo(-r * 0.6, r * 0.78);
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(13, 14, 17, 0.7)';
-      ctx.lineWidth = Math.max(1.2, radius * 0.11);
+
+      ctx.strokeStyle = darkInk ? 'rgba(255, 255, 255, 0.75)' : 'rgba(13, 14, 17, 0.72)';
+      ctx.lineWidth = Math.max(1.2, radius * 0.1);
       ctx.beginPath();
-      ctx.moveTo(-r * 0.32, -r * 0.32);
-      ctx.lineTo(r * 0.32, -r * 0.32);
-      ctx.moveTo(-r * 0.32, 0);
-      ctx.lineTo(r * 0.32, 0);
-      ctx.moveTo(-r * 0.32, r * 0.32);
-      ctx.lineTo(r * 0.16, r * 0.32);
+      // Folded top-right corner crease
+      ctx.moveTo(r * 0.24, -r * 0.78);
+      ctx.lineTo(r * 0.24, -r * 0.38);
+      ctx.lineTo(r * 0.64, -r * 0.38);
+      // Document lines
+      ctx.moveTo(-r * 0.32, -r * 0.16);
+      ctx.lineTo(r * 0.34, -r * 0.16);
+      ctx.moveTo(-r * 0.32, r * 0.16);
+      ctx.lineTo(r * 0.34, r * 0.16);
+      ctx.moveTo(-r * 0.32, r * 0.46);
+      ctx.lineTo(r * 0.14, r * 0.46);
       ctx.stroke();
       break;
     }
     case 'scissors': {
+      ctx.lineWidth = Math.max(2.1, radius * 0.18);
       ctx.beginPath();
       ctx.moveTo(-r * 0.58, -r * 0.72);
-      ctx.lineTo(r * 0.62, r * 0.52);
+      ctx.lineTo(r * 0.62, r * 0.5);
       ctx.moveTo(r * 0.58, -r * 0.72);
-      ctx.lineTo(-r * 0.62, r * 0.52);
+      ctx.lineTo(-r * 0.62, r * 0.5);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(-r * 0.45, r * 0.62, r * 0.24, 0, Math.PI * 2);
-      ctx.arc(r * 0.45, r * 0.62, r * 0.24, 0, Math.PI * 2);
+      ctx.arc(-r * 0.46, r * 0.62, r * 0.24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(r * 0.46, r * 0.62, r * 0.24, 0, Math.PI * 2);
       ctx.stroke();
       break;
     }

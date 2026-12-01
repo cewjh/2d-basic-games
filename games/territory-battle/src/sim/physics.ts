@@ -611,8 +611,29 @@ export function stepRpsUnits(
 
     if (nearestPrey) {
       const d = Math.sqrt(nearestPreyDistSq) || 1;
-      dirX += ((nearestPrey.x - u.x) / d) * 1.25;
-      dirY += ((nearestPrey.y - u.y) / d) * 1.25;
+      const preyDirX = (nearestPrey.x - u.x) / d;
+      const preyDirY = (nearestPrey.y - u.y) / d;
+      dirX += preyDirX * 1.25;
+      dirY += preyDirY * 1.25;
+
+      if (nearestPred && nearestPredDistSq < 185 * 185) {
+        const pd = Math.sqrt(nearestPredDistSq) || 1;
+        const predDirX = (nearestPred.x - u.x) / pd;
+        const predDirY = (nearestPred.y - u.y) / pd;
+        const alignment = predDirX * preyDirX + predDirY * preyDirY;
+        if (alignment > 0.2) {
+          // Tangential flank perpendicular to the predator toward prey / arena center
+          const perpX = -predDirY;
+          const perpY = predDirX;
+          const centerX = ARENA_X + ARENA_SIZE * 0.5;
+          const centerY = ARENA_Y + ARENA_SIZE * 0.5;
+          const prefX = preyDirX + (centerX - u.x) / ARENA_SIZE;
+          const prefY = preyDirY + (centerY - u.y) / ARENA_SIZE;
+          const side = perpX * prefX + perpY * prefY >= 0 ? 1 : -1;
+          dirX += perpX * side * 0.55;
+          dirY += perpY * side * 0.55;
+        }
+      }
     }
 
     if (nearestPred && nearestPredDistSq < 185 * 185) {
