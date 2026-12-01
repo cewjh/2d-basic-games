@@ -188,7 +188,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Update `src/sim/types.ts`, `src/sim/engine.ts`, `src/sim/physics.ts`, `src/sim/scenario.ts`, and all 4 presets under `scenarios/*.json` (`pong-wars` late surge + frontier-biased `underdogBoost`, `cannon-wheel` wider `0.39π` sweep + Heavy Shell momentum + `55%` surge, `rps-arena` larger `unitRadius: 19` + `175` speed, CVD-safe `#D946EF` 4th default team, curated deterministic seeds). Update `tests/mechanics.test.ts` & `tests/determinism.test.ts` to assert all 4 presets finish decisively (`<= maxDurationSec`, dramatic durations `20–56 s`, core damage in `quad-cannon-wheel`, underdog breakout in `underdog-comeback`, 100% determinism & boundary compliance).
   - Proof: `npm test -- games/territory-battle && npm run typecheck`
 
-- [ ] **Commit 2:** `feat(territory-battle): add presentation director, pooled additive FX, trauma shake, and tests`
+- [x] **Commit 2:** `feat(territory-battle): add presentation director, pooled additive FX, trauma shake, and tests`
   - Work: Create `src/render/presentation.ts` (`computeRoundedShares`, `getContrastInk`, `mixHex`, `LeadTracker`, `PresentationDirector`) and `tests/presentation.test.ts` (largest-remainder always sums to 100%, luminance ink tests, lead hysteresis anti-flicker, time dilation & `reducedMotion` bypass). Upgrade `src/render/particles.ts` to swap-remove pools, `GlowSpriteCache` (zero `shadowBlur`), `FloatingPopup`, WCAG-capped `StageFlash`, and deterministic 1D value-noise `trauma²` + roll camera shake.
   - Proof: `npm test -- games/territory-battle && npm run typecheck`
 
