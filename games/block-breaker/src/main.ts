@@ -85,8 +85,14 @@ function bootstrap(): void {
 
   let paused = false;
   let speed = 1;
+  let seedLocked = false;
   let matchEndSent = false;
   let lastStatsPushAt = 0;
+
+  const generateNextSeed = (prevSeed: number): number => {
+    const candidate = 10_000_000 + Math.floor(Math.random() * 90_000_000);
+    return candidate === prevSeed ? ((candidate + 7919) % 90_000_000) + 10_000_000 : candidate;
+  };
 
   const unlockAudio = (): void => {
     soundMap.unlock();
@@ -104,6 +110,16 @@ function bootstrap(): void {
     matchEndSent = false;
     controls.setScenario(currentScenario);
     controls.setPaused(false);
+  };
+
+  const resetCurrentMatch = (): void => {
+    if (seedLocked) {
+      applyAndReset(currentScenario);
+      return;
+    }
+    const next = cloneScenario(currentScenario);
+    next.seed = generateNextSeed(currentScenario.seed);
+    applyAndReset(next);
   };
 
   const applyLiveVisuals = (racers: RacerConfig[]): void => {
@@ -153,7 +169,11 @@ function bootstrap(): void {
         controls.setPaused(paused);
       },
       onReset: () => {
-        applyAndReset(currentScenario);
+        resetCurrentMatch();
+      },
+      onToggleSeedLock: (locked) => {
+        seedLocked = locked;
+        controls.setSeedLocked(seedLocked);
       },
       onToggleMute: () => {
         soundMap.unlock();
@@ -240,7 +260,7 @@ function bootstrap(): void {
         controls.setPaused(false);
         break;
       case 'RESET':
-        applyAndReset(currentScenario);
+        resetCurrentMatch();
         break;
       case 'SET_SPEED':
         if (Number.isFinite(msg.speed) && msg.speed > 0) {

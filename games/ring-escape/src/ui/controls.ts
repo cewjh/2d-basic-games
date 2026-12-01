@@ -168,6 +168,7 @@ export interface ControlsCallbacks {
   onReset: () => void;
   onToggleMute: () => void;
   onSetSpeed: (speed: number) => void;
+  onToggleSeedLock: (locked: boolean) => void;
   onApplyScenario: (scenario: ScenarioConfig) => void;
   onLiveVisualUpdate: (racers: RacerConfig[], themeId: ThemeId) => void;
   onLiveAudioUpdate?: (melodyId: MelodyId, timbre: NoteTimbre) => void;
@@ -192,6 +193,7 @@ export class RingEscapeControls {
   private paused = false;
   private muted = false;
   private speed = 1;
+  private seedLocked = false;
   private drawerOpen = false;
   private draftCounter = 1;
   private racerCounter = 1;
@@ -201,6 +203,7 @@ export class RingEscapeControls {
 
   private scenarioSelect!: HTMLSelectElement;
   private pauseBtn!: HTMLButtonElement;
+  private resetBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
   private deckBtn!: HTMLButtonElement;
   private drawerEl!: HTMLDivElement;
@@ -313,6 +316,14 @@ export class RingEscapeControls {
 
   setSpeed(speed: number): void {
     this.speed = speed;
+    this.syncState();
+  }
+
+  setSeedLocked(locked: boolean): void {
+    this.seedLocked = locked;
+    if (this.drawerOpen) {
+      this.renderActiveTab();
+    }
     this.syncState();
   }
 
@@ -472,7 +483,7 @@ export class RingEscapeControls {
       this.callbacks.onTogglePause();
     });
 
-    const resetBtn = this.makeIconBtn('reset', 'Sıfırla', () => {
+    this.resetBtn = this.makeIconBtn('reset', 'Yeni Maç / Sıfırla (R)', () => {
       this.callbacks.onReset();
     });
 
@@ -486,7 +497,7 @@ export class RingEscapeControls {
     this.deckBtn.append(createIcon('sliders', 15), document.createTextNode('Ayarlar'));
     this.deckBtn.addEventListener('click', () => this.toggleDrawer());
 
-    dock.append(this.scenarioSelect, this.pauseBtn, resetBtn, this.muteBtn, this.deckBtn);
+    dock.append(this.scenarioSelect, this.pauseBtn, this.resetBtn, this.muteBtn, this.deckBtn);
     this.root.append(this.drawerEl, dock);
   }
 
@@ -1190,8 +1201,20 @@ export class RingEscapeControls {
       importInput
     );
 
+    const seedLockBtn = document.createElement('button');
+    seedLockBtn.type = 'button';
+    seedLockBtn.className = 're-btn';
+    seedLockBtn.style.width = '100%';
+    seedLockBtn.textContent = this.seedLocked
+      ? 'Tohumu Sabitle: Açık'
+      : 'Tohumu Sabitle: Kapalı';
+    seedLockBtn.setAttribute('aria-pressed', String(this.seedLocked));
+    seedLockBtn.addEventListener('click', () => {
+      this.callbacks.onToggleSeedLock(!this.seedLocked);
+    });
+
     jsonRow.append(exportBtn, copyJsonBtn, importLabel);
-    advBody.append(seedRow, advGrid, jsonRow);
+    advBody.append(seedRow, seedLockBtn, advGrid, jsonRow);
     advanced.append(summary, advBody);
 
     this.drawerBodyEl.append(identitySec, ringsGrid, patternSec, physGrid, toggleRow, speedSec, advanced);
@@ -1384,6 +1407,10 @@ export class RingEscapeControls {
     this.muteBtn.append(createIcon(this.muted ? 'volumeOff' : 'volumeOn', 16));
     this.muteBtn.setAttribute('aria-label', this.muted ? 'Sesi Aç' : 'Sesi Kapat');
     this.muteBtn.setAttribute('aria-pressed', String(this.muted));
+
+    const resetLabel = this.seedLocked ? 'Aynı Tohumla Sıfırla (R)' : 'Yeni Maç / Sıfırla (R)';
+    this.resetBtn.title = resetLabel;
+    this.resetBtn.setAttribute('aria-label', resetLabel);
 
     const validation = normalizeScenario(this.draft);
     if (!validation.ok) {
