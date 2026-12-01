@@ -3,7 +3,7 @@
   "name": "Klasik Bölge Savaşı",
   "mode": "preset",
   "gameMode": "pong-wars",
-  "seed": 20260801,
+  "seed": 20261345,
   "themeId": "arcade-clash",
   "teams": [
     {
@@ -31,7 +31,7 @@
     "ballsPerTeam": 2,
     "ballSpeed": 540,
     "powerupsEnabled": true,
-    "powerupIntervalSec": 5,
+    "powerupIntervalSec": 4.5,
     "capitalCores": false,
     "coreHp": 20,
     "underdogBoost": false,
@@ -40,7 +40,7 @@
     "rpsRule": "conversion",
     "unitSpeed": 220,
     "showEyes": true,
-    "dominationPct": 85,
-    "maxDurationSec": 65
+    "dominationPct": 82,
+    "maxDurationSec": 55
   }
 }

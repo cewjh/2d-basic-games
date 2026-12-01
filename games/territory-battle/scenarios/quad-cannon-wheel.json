@@ -3,7 +3,7 @@
   "name": "4'lü Çark Topçusu",
   "mode": "preset",
   "gameMode": "cannon-wheel",
-  "seed": 20260802,
+  "seed": 20262247,
   "themeId": "imperial-gold",
   "teams": [
     {
@@ -36,29 +36,29 @@
     {
       "id": "team-4",
       "slot": 4,
-      "label": "Zümrüt",
-      "color": "#10B981",
-      "accentColor": "#A7F3D0",
+      "label": "Eflatun",
+      "color": "#D946EF",
+      "accentColor": "#F5D0FE",
       "hpDisplay": "badge",
       "emblem": "bolt"
     }
   ],
   "rules": {
-    "gridSize": 40,
+    "gridSize": 32,
     "mapLayout": "quadrants",
     "ballsPerTeam": 1,
-    "ballSpeed": 640,
+    "ballSpeed": 680,
     "powerupsEnabled": true,
     "powerupIntervalSec": 5,
     "capitalCores": true,
-    "coreHp": 24,
+    "coreHp": 16,
     "underdogBoost": false,
-    "wheelSpeedDeg": 280,
+    "wheelSpeedDeg": 300,
     "unitsPerTeam": 20,
     "rpsRule": "conversion",
     "unitSpeed": 220,
     "showEyes": true,
-    "dominationPct": 80,
-    "maxDurationSec": 75
+    "dominationPct": 75,
+    "maxDurationSec": 60
   }
 }

@@ -317,6 +317,41 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
     }
   });
 
+  it('delivers dramatic pacing, endgameSurge, core pressure, and underdog rally across curated presets', () => {
+    const classic = loadPreset('classic-pong-wars.json');
+    const classicEngine = new TerritoryBattleEngine(classic);
+    classicEngine.stepTicks((classic.rules.maxDurationSec + 1) * SIM_HZ);
+    expect(classicEngine.getState().endgameSurge).toBe(true);
+    expect(classicEngine.getSummary()?.reason).toBe('domination');
+
+    const quad = loadPreset('quad-cannon-wheel.json');
+    const quadEngine = new TerritoryBattleEngine(quad);
+    quadEngine.stepTicks((quad.rules.maxDurationSec + 1) * SIM_HZ);
+    const quadEvents = quadEngine.allEvents().map((e) => e.payload.type);
+    expect(quadEngine.getState().endgameSurge).toBe(true);
+    expect(quadEvents).toContain('core_hit');
+
+    const rps = loadPreset('rps-showdown.json');
+    const rpsEngine = new TerritoryBattleEngine(rps);
+    rpsEngine.stepTicks((rps.rules.maxDurationSec + 1) * SIM_HZ);
+    const rpsSummary = rpsEngine.getSummary()!;
+    expect(rpsSummary.reason).toBe('last_faction');
+    expect(rpsSummary.durationSec).toBeGreaterThanOrEqual(18);
+    expect(rpsSummary.durationSec).toBeLessThanOrEqual(52);
+
+    const underdog = loadPreset('underdog-comeback.json');
+    const underdogEngine = new TerritoryBattleEngine(underdog);
+    let peakTeam1 = 0;
+    for (let s = 0; s < underdog.rules.maxDurationSec + 1; s += 1) {
+      underdogEngine.stepTicks(SIM_HZ);
+      const share = underdogEngine.getState().stats['team-1']!.sharePct;
+      if (share > peakTeam1) peakTeam1 = share;
+      if (underdogEngine.getState().phase === 'finished') break;
+    }
+    expect(peakTeam1).toBeGreaterThanOrEqual(35);
+    expect(underdogEngine.getSummary()?.winnerId).toBe('team-1');
+  });
+
   it('resolves RPS contact symmetrically regardless of unit array index order', () => {
     const grid = createGrid(32, 'split', 3);
     const spatialHash = new SpatialHashGrid<RpsUnitEntity>(72);

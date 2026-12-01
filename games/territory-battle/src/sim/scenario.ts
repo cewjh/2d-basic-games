@@ -43,7 +43,7 @@ const DEFAULT_TEAM_PALETTE = [
   { label: 'Kızıl', color: '#FF4D2E', accentColor: '#FFA08F', emblem: 'crown' as EmblemId },
   { label: 'Buzul', color: '#38BDF8', accentColor: '#BAE6FD', emblem: 'shield' as EmblemId },
   { label: 'Altın', color: '#FACC15', accentColor: '#FEF08A', emblem: 'star' as EmblemId },
-  { label: 'Zümrüt', color: '#10B981', accentColor: '#A7F3D0', emblem: 'bolt' as EmblemId }
+  { label: 'Eflatun', color: '#D946EF', accentColor: '#F5D0FE', emblem: 'bolt' as EmblemId }
 ] as const;
 
 const RPS_DEFAULTS = [

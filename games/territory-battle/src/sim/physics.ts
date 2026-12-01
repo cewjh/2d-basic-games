@@ -431,6 +431,7 @@ export function stepProjectileOnGrid(
         return { alive: false, captured, bombBlast, coreHit };
       }
 
+      const prevPower = proj.power;
       const res = setCell(grid, col, row, proj.teamSlot);
       if (res.changed) {
         const pos = cellToWorldCenter(grid, col, row);
@@ -442,16 +443,21 @@ export function stepProjectileOnGrid(
           y: pos.y
         });
       }
-      proj.power -= 1;
+      // Heavy shells retain penetration momentum so big wheel jackpots carve deep lanes toward cores
+      const stepMod = prevPower >= 8 ? 3 : prevPower >= 4 ? 2 : 1;
+      if (stepMod === 1 || (col + row) % stepMod === 0) {
+        proj.power -= 1;
+      }
 
-      if (proj.power >= 3) {
+      if (proj.power >= 7) {
         const neighbors = [
           [1, 0],
           [-1, 0],
           [0, 1],
           [0, -1]
         ] as const;
-        for (let n = 0; n < neighbors.length && proj.power > 0; n += 1) {
+        let splashed = 0;
+        for (let n = 0; n < neighbors.length && splashed < 2; n += 1) {
           const nc = col + neighbors[n]![0];
           const nr = row + neighbors[n]![1];
           const nRes = setCell(grid, nc, nr, proj.teamSlot);
@@ -464,7 +470,7 @@ export function stepProjectileOnGrid(
               x: nPos.x,
               y: nPos.y
             });
-            proj.power -= 1;
+            splashed += 1;
           }
         }
       }
@@ -529,10 +535,10 @@ export function stepRpsUnits(
   const nearby: RpsUnitEntity[] = [];
   const chaseSpeed = unitSpeed * (endgameSurge ? 1.22 : 1.0);
   const steerRadius = 240;
-  const minX = ARENA_X + 16;
-  const maxX = ARENA_X + ARENA_SIZE - 16;
-  const minY = ARENA_Y + 16;
-  const maxY = ARENA_Y + ARENA_SIZE - 16;
+  const minX = ARENA_X + 20;
+  const maxX = ARENA_X + ARENA_SIZE - 20;
+  const minY = ARENA_Y + 20;
+  const maxY = ARENA_Y + ARENA_SIZE - 20;
 
   // Steering & movement pass
   for (let i = 0; i < units.length; i += 1) {
@@ -729,7 +735,7 @@ export function stepRpsUnits(
   }
 
   const eliminatedSet = new Set<RpsUnitEntity>();
-  const contactRadius = 36;
+  const contactRadius = 42;
 
   for (let i = 0; i < units.length; i += 1) {
     const a = units[i]!;

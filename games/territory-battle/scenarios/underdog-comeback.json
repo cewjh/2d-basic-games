@@ -3,7 +3,7 @@
   "name": "%12 Geri Dönüş",
   "mode": "preset",
   "gameMode": "pong-wars",
-  "seed": 20260804,
+  "seed": 20262487,
   "themeId": "arctic-front",
   "teams": [
     {
@@ -31,7 +31,7 @@
     "ballsPerTeam": 2,
     "ballSpeed": 560,
     "powerupsEnabled": true,
-    "powerupIntervalSec": 4.5,
+    "powerupIntervalSec": 4,
     "capitalCores": false,
     "coreHp": 20,
     "underdogBoost": true,
@@ -40,7 +40,7 @@
     "rpsRule": "conversion",
     "unitSpeed": 220,
     "showEyes": true,
-    "dominationPct": 85,
-    "maxDurationSec": 65
+    "dominationPct": 80,
+    "maxDurationSec": 55
   }
 }

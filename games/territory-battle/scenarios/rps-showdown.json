@@ -3,7 +3,7 @@
   "name": "Taş-Kağıt-Makas Arenası",
   "mode": "preset",
   "gameMode": "rps-arena",
-  "seed": 20260803,
+  "seed": 20261789,
   "themeId": "neon-grid",
   "teams": [
     {
@@ -45,11 +45,11 @@
     "coreHp": 20,
     "underdogBoost": false,
     "wheelSpeedDeg": 240,
-    "unitsPerTeam": 24,
+    "unitsPerTeam": 22,
     "rpsRule": "conversion",
-    "unitSpeed": 230,
+    "unitSpeed": 155,
     "showEyes": false,
     "dominationPct": 95,
-    "maxDurationSec": 70
+    "maxDurationSec": 55
   }
 }

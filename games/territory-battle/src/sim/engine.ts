@@ -47,18 +47,18 @@ import {
 
 const WHEEL_SECTORS: readonly WheelSector[] = [
   'x2',
-  'release',
-  'add3',
   'x2',
+  'add3',
   'release',
+  'x2',
   'bomb'
 ];
 
 const POWERUP_KINDS: readonly PowerupKind[] = ['bomb', 'split', 'pierce', 'giant'];
 
-const WHEEL_SPIN_PERIOD_SEC = 1.65;
+const WHEEL_SPIN_PERIOD_SEC = 1.45;
 const TURRET_FIRE_INTERVAL_SEC = 0.045;
-const POWERUP_RADIUS = 20;
+const POWERUP_RADIUS = 24;
 
 interface CornerAnchor {
   x: number;
@@ -76,15 +76,15 @@ function getCornerAnchors(teamCount: number): CornerAnchor[] {
 
   if (teamCount <= 2) {
     return [
-      { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.22 },
-      { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.22 }
+      { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.39 },
+      { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.39 }
     ];
   }
   return [
-    { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.22 },
-    { x: right, y: top, sweepCenterRad: Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.22 },
-    { x: left, y: bottom, sweepCenterRad: -Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.22 },
-    { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.22 }
+    { x: left, y: top, sweepCenterRad: Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.39 },
+    { x: right, y: top, sweepCenterRad: Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.39 },
+    { x: left, y: bottom, sweepCenterRad: -Math.PI * 0.25, sweepAmplitudeRad: Math.PI * 0.39 },
+    { x: right, y: bottom, sweepCenterRad: -Math.PI * 0.75, sweepAmplitudeRad: Math.PI * 0.39 }
   ];
 }
 
@@ -278,7 +278,7 @@ export class TerritoryBattleEngine {
           angleDeg: this.rng.range(0, 360),
           spinSpeedDeg: s.rules.wheelSpeedDeg * (i % 2 === 0 ? 1 : -1),
           sectors: WHEEL_SECTORS,
-          storedAmmo: 2,
+          storedAmmo: 3,
           queuedSalvo: 0,
           consecutiveMultipliers: 0,
           spinTimerSec: 0.45 + i * 0.14,
@@ -290,7 +290,7 @@ export class TerritoryBattleEngine {
         });
       }
     } else if (s.gameMode === 'rps-arena') {
-      const unitRadius = 15;
+      const unitRadius = 19;
       for (const team of teams) {
         const ownedCoords = this.collectOwnedSpawnCoords(grid, team.slot, unitRadius + 6);
         for (let u = 0; u < s.rules.unitsPerTeam; u += 1) {
@@ -312,8 +312,8 @@ export class TerritoryBattleEngine {
             accentColor: team.accentColor,
             avatarUrl: team.avatarUrl,
             emblem: team.emblem,
-            x: Math.max(ARENA_X + 20, Math.min(ARENA_X + ARENA_SIZE - 20, base.x + jitterX)),
-            y: Math.max(ARENA_Y + 20, Math.min(ARENA_Y + ARENA_SIZE - 20, base.y + jitterY)),
+            x: Math.max(ARENA_X + 22, Math.min(ARENA_X + ARENA_SIZE - 22, base.x + jitterX)),
+            y: Math.max(ARENA_Y + 22, Math.min(ARENA_Y + ARENA_SIZE - 22, base.y + jitterY)),
             vx: Math.cos(angle) * s.rules.unitSpeed,
             vy: Math.sin(angle) * s.rules.unitSpeed,
             radius: unitRadius,
@@ -476,11 +476,23 @@ export class TerritoryBattleEngine {
   private stepPongWars(dt: number): void {
     const rules = this.scenario.rules;
 
+    if (!this.state.endgameSurge && this.state.elapsedSec >= this.state.maxDurationSec * 0.6) {
+      this.state.endgameSurge = true;
+      const remainingSlots = this.state.teams
+        .filter((t) => (this.state.stats[t.id]?.alive ?? true))
+        .map((t) => t.slot);
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'endgame_surge',
+        remainingSlots
+      });
+    }
+
     // Power-up spawning
     if (rules.powerupsEnabled) {
       this.powerupSpawnTimer -= dt;
       if (this.powerupSpawnTimer <= 0) {
-        this.powerupSpawnTimer = rules.powerupIntervalSec;
+        this.powerupSpawnTimer =
+          rules.powerupIntervalSec * (this.state.endgameSurge ? 0.68 : 1.0);
         if (this.state.powerups.length < 3) {
           this.spawnPowerup();
         }
@@ -517,10 +529,13 @@ export class TerritoryBattleEngine {
       let targetSpeed = ball.baseSpeed;
       if (rules.underdogBoost) {
         const share = this.state.stats[team.id]?.sharePct ?? 50;
-        if (share < 30) {
-          const boostFactor = 1 + ((30 - share) / 30) * 0.35;
+        if (share < 32) {
+          const boostFactor = 1 + ((32 - share) / 32) * 0.5;
           targetSpeed *= boostFactor;
         }
+      }
+      if (this.state.endgameSurge) {
+        targetSpeed *= 1.28;
       }
       if (ball.pierceTimer > 0) {
         targetSpeed *= 1.1;
@@ -579,13 +594,66 @@ export class TerritoryBattleEngine {
   }
 
   private spawnPowerup(): void {
+    const grid = this.state.grid;
+    if (this.scenario.rules.underdogBoost && this.rng.next() < 0.6) {
+      let trailingSlot = -1;
+      let lowestShare = 35;
+      for (const team of this.state.teams) {
+        const stat = this.state.stats[team.id];
+        if (stat && stat.alive && stat.sharePct < lowestShare) {
+          lowestShare = stat.sharePct;
+          trailingSlot = team.slot;
+        }
+      }
+
+      if (trailingSlot > 0) {
+        const frontier: Array<{ col: number; row: number }> = [];
+        for (let r = 2; r < grid.size - 2; r += 1) {
+          for (let c = 2; c < grid.size - 2; c += 1) {
+            const owner = getCell(grid, c, r);
+            if (owner === CELL_WALL || owner === trailingSlot) {
+              continue;
+            }
+            const nearUnderdog =
+              getCell(grid, c - 1, r) === trailingSlot ||
+              getCell(grid, c + 1, r) === trailingSlot ||
+              getCell(grid, c, r - 1) === trailingSlot ||
+              getCell(grid, c, r + 1) === trailingSlot;
+            if (nearUnderdog) {
+              frontier.push({ col: c, row: r });
+            }
+          }
+        }
+        if (frontier.length > 0) {
+          const pick = frontier[this.rng.int(0, frontier.length - 1)]!;
+          const pos = cellToWorldCenter(grid, pick.col, pick.row);
+          const kind = this.rng.pick(POWERUP_KINDS);
+          this.state.powerups.push({
+            id: this.nextId('pu'),
+            kind,
+            x: pos.x,
+            y: pos.y,
+            radius: POWERUP_RADIUS,
+            ageSec: 0
+          });
+          this.ledger.record(this.state.tick, this.state.elapsedSec, {
+            type: 'powerup_spawn',
+            kind,
+            x: pos.x,
+            y: pos.y
+          });
+          return;
+        }
+      }
+    }
+
     for (let attempt = 0; attempt < 24; attempt += 1) {
-      const col = this.rng.int(2, this.state.grid.size - 3);
-      const row = this.rng.int(2, this.state.grid.size - 3);
-      if (getCell(this.state.grid, col, row) === CELL_WALL) {
+      const col = this.rng.int(2, grid.size - 3);
+      const row = this.rng.int(2, grid.size - 3);
+      if (getCell(grid, col, row) === CELL_WALL) {
         continue;
       }
-      const pos = cellToWorldCenter(this.state.grid, col, row);
+      const pos = cellToWorldCenter(grid, col, row);
       const kind = this.rng.pick(POWERUP_KINDS);
       this.state.powerups.push({
         id: this.nextId('pu'),
@@ -677,6 +745,19 @@ export class TerritoryBattleEngine {
       coreMap.set(c.teamSlot, c);
     }
 
+    if (!this.state.endgameSurge && this.state.elapsedSec >= this.state.maxDurationSec * 0.55) {
+      this.state.endgameSurge = true;
+      const remainingSlots = this.state.teams
+        .filter((t) => (this.state.stats[t.id]?.alive ?? true))
+        .map((t) => t.slot);
+      this.ledger.record(this.state.tick, this.state.elapsedSec, {
+        type: 'endgame_surge',
+        remainingSlots
+      });
+    }
+
+    const wheelSurgeMult = this.state.endgameSurge ? 1.25 : 1.0;
+
     // 1. Update wheels & resolve spin sectors
     for (let i = 0; i < this.state.wheels.length; i += 1) {
       const wheel = this.state.wheels[i]!;
@@ -692,7 +773,7 @@ export class TerritoryBattleEngine {
       }
 
       const prevSlice = Math.floor((((wheel.angleDeg % 360) + 360) % 360) / 60);
-      wheel.angleDeg = (wheel.angleDeg + wheel.spinSpeedDeg * dt) % 360;
+      wheel.angleDeg = (wheel.angleDeg + wheel.spinSpeedDeg * wheelSurgeMult * dt) % 360;
       const nextSlice = Math.floor((((wheel.angleDeg % 360) + 360) % 360) / 60);
 
       if (prevSlice !== nextSlice) {
@@ -703,7 +784,7 @@ export class TerritoryBattleEngine {
         });
       }
 
-      wheel.spinTimerSec += dt;
+      wheel.spinTimerSec += dt * wheelSurgeMult;
       if (wheel.spinTimerSec >= wheel.spinPeriodSec) {
         wheel.spinTimerSec -= wheel.spinPeriodSec;
         const normalized = (((-wheel.angleDeg % 360) + 360) % 360);
@@ -774,9 +855,9 @@ export class TerritoryBattleEngine {
       if (wheel.queuedSalvo > 0 && turret.fireCooldown <= 0) {
         const globalBudget = MAX_PROJECTILES - this.state.projectiles.length;
         if (globalBudget > 0) {
-          const targetVolleySlots = Math.min(20, globalBudget);
+          const targetVolleySlots = Math.min(12, globalBudget);
           const power =
-            wheel.queuedSalvo > 20 || globalBudget < 20
+            wheel.queuedSalvo > 12 || globalBudget < 12
               ? Math.min(16, Math.max(1, Math.ceil(wheel.queuedSalvo / Math.max(1, targetVolleySlots))))
               : 1;
           const actualPower = Math.min(wheel.queuedSalvo, power);

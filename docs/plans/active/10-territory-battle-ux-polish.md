@@ -184,7 +184,7 @@ Export pure, Node-testable utilities and stateful presentation controller:
 
 Execute sequentially. Run every commit's proof command before checking off `[x]` and committing via Conventional Commits.
 
-- [ ] **Commit 1:** `feat(territory-battle): tune pacing, escalation, core reach, CVD palette, and curated seeds`
+- [x] **Commit 1:** `feat(territory-battle): tune pacing, escalation, core reach, CVD palette, and curated seeds`
   - Work: Update `src/sim/types.ts`, `src/sim/engine.ts`, `src/sim/physics.ts`, `src/sim/scenario.ts`, and all 4 presets under `scenarios/*.json` (`pong-wars` late surge + frontier-biased `underdogBoost`, `cannon-wheel` wider `0.39π` sweep + Heavy Shell momentum + `55%` surge, `rps-arena` larger `unitRadius: 19` + `175` speed, CVD-safe `#D946EF` 4th default team, curated deterministic seeds). Update `tests/mechanics.test.ts` & `tests/determinism.test.ts` to assert all 4 presets finish decisively (`<= maxDurationSec`, dramatic durations `20–56 s`, core damage in `quad-cannon-wheel`, underdog breakout in `underdog-comeback`, 100% determinism & boundary compliance).
   - Proof: `npm test -- games/territory-battle && npm run typecheck`
 
