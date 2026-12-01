@@ -157,6 +157,53 @@
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-lg);
         backdrop-filter: blur(10px);
+        transition: transform var(--dur-fast) var(--ease-snappy),
+          opacity var(--dur-fast) var(--ease-snappy);
+      }
+
+      .tb-dock.is-hidden {
+        transform: translateY(16px);
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .tb-restore-btn {
+        position: absolute;
+        right: var(--space-2);
+        bottom: var(--space-2);
+        z-index: 20;
+        width: 36px;
+        height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-dock);
+        color: var(--text-primary);
+        opacity: 0.38;
+        cursor: pointer;
+        pointer-events: auto;
+        touch-action: manipulation;
+        transition: opacity var(--dur-fast) var(--ease-snappy),
+          background-color var(--dur-fast) var(--ease-snappy),
+          border-color var(--dur-fast) var(--ease-snappy);
+      }
+
+      .tb-restore-btn:hover,
+      .tb-restore-btn:focus-visible {
+        opacity: 1;
+        background-color: var(--bg-hover);
+        border-color: var(--border-strong);
+      }
+
+      .tb-restore-btn:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+      }
+
+      .tb-restore-btn[hidden] {
+        display: none;
       }
 
       .tb-select,
@@ -197,6 +244,10 @@
         cursor: pointer;
       }
 
+      .tb-select::picker-icon {
+        display: none;
+      }
+
       .tb-select.is-compact {
         padding: 8px 20px 8px 6px;
         background-position: right 4px center;
@@ -207,6 +258,13 @@
       .tb-scenario-select {
         flex: 1 1 auto;
         min-width: 0;
+      }
+
+      .tb-speed-btn {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        min-width: 36px;
+        padding: 0 6px;
       }
 
       .tb-btn {
@@ -591,6 +649,25 @@
         font-variant-numeric: tabular-nums;
       }
 
+      @media (max-width: 440px) {
+        .tb-dock {
+          padding: var(--space-1) 6px;
+        }
+        .tb-btn.is-icon,
+        .tb-speed-btn {
+          width: 34px;
+          min-width: 34px;
+        }
+        .tb-scenario-select {
+          padding: 8px 22px 8px 8px;
+          background-position: right 6px center;
+          font-size: 11.5px;
+        }
+        .tb-hide-xs {
+          display: none;
+        }
+      }
+
       @media (pointer: coarse) {
         :root {
           --control-height: 40px;
@@ -601,7 +678,9 @@
         .tb-btn,
         .tb-select,
         .tb-tab,
-        .tb-drawer {
+        .tb-drawer,
+        .tb-dock,
+        .tb-restore-btn {
           transition: none;
         }
       }

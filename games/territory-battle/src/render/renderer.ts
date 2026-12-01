@@ -527,7 +527,7 @@ export class TerritoryBattleRenderer {
         const wheel = state.wheels[i]!;
         const team = state.teams.find((t) => t.slot === wheel.teamSlot);
         if (team) {
-          renderWheel(ctx, wheel, team, theme);
+          renderWheel(ctx, wheel, team, theme, roundedShares[team.id]);
         }
       }
     } else {

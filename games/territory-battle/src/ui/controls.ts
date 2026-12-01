@@ -30,7 +30,9 @@ type IconName =
   | 'trash'
   | 'download'
   | 'copy'
-  | 'chevronDown';
+  | 'chevronDown'
+  | 'eye'
+  | 'eyeOff';
 
 type DrawerTab = 'teams' | 'map';
 
@@ -59,7 +61,7 @@ const EMBLEM_LABELS: ReadonlyArray<{ id: EmblemId; label: string }> = [
   { id: 'scissors', label: 'Makas' }
 ];
 
-const DEFAULT_ADD_TEAM_COLORS = ['#FF4D2E', '#38BDF8', '#FACC15', '#10B981'] as const;
+const DEFAULT_ADD_TEAM_COLORS = ['#FF4D2E', '#38BDF8', '#FACC15', '#D946EF'] as const;
 
 function createIcon(name: IconName, size = 16): SVGSVGElement {
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -121,7 +123,17 @@ function createIcon(name: IconName, size = 16): SVGSVGElement {
       'M8 8h12v12H8z',
       'M4 16H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1'
     ],
-    chevronDown: ['M6 9l6 6 6-6']
+    chevronDown: ['M6 9l6 6 6-6'],
+    eye: [
+      'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z',
+      'M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0'
+    ],
+    eyeOff: [
+      'M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.4 0-10-7-10-7a18.4 18.4 0 0 1 5.06-5.94',
+      'M9.9 4.24A9.12 9.12 0 0 1 12 5c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19',
+      'M14.12 14.12a3 3 0 1 1-4.24-4.24',
+      'M2 2l20 20'
+    ]
   };
 
   for (const d of paths[name]) {
@@ -157,15 +169,20 @@ export class TerritoryBattleControls {
   private muted = false;
   private speed = 1;
   private drawerOpen = false;
+  private cleanStage = false;
   private statusNotice: { kind: 'status' | 'error'; text: string } | null = null;
   private fieldIdCounter = 0;
   private readonly objectUrls = new Map<string, string>();
   private readonly keydownHandler: (e: KeyboardEvent) => void;
 
   private scenarioSelect!: HTMLSelectElement;
+  private speedBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
+  private cleanStageBtn!: HTMLButtonElement;
   private deckBtn!: HTMLButtonElement;
+  private dockEl!: HTMLDivElement;
+  private restoreBtn!: HTMLButtonElement;
   private drawerEl!: HTMLDivElement;
   private tabButtons = new Map<DrawerTab, HTMLButtonElement>();
   private speedButtons = new Map<number, HTMLButtonElement>();
@@ -201,6 +218,8 @@ export class TerritoryBattleControls {
         this.callbacks.onReset();
       } else if (e.key === 'm' || e.key === 'M') {
         this.callbacks.onToggleMute();
+      } else if (e.key === 'h' || e.key === 'H') {
+        this.toggleCleanStage();
       } else if (e.key === 'Escape' && this.drawerOpen) {
         this.toggleDrawer(false);
       }
@@ -395,8 +414,8 @@ export class TerritoryBattleControls {
     this.drawerEl.append(drawerHead, tabBar, this.drawerBodyEl, footer);
 
     // Bottom Safe-Dock
-    const dock = document.createElement('div');
-    dock.className = 'tb-dock';
+    this.dockEl = document.createElement('div');
+    this.dockEl.className = 'tb-dock';
 
     this.scenarioSelect = document.createElement('select');
     this.scenarioSelect.className = 'tb-select tb-scenario-select';
@@ -407,6 +426,15 @@ export class TerritoryBattleControls {
       }
       this.statusNotice = null;
       this.callbacks.onSelectScenario(this.scenarioSelect.value);
+    });
+
+    this.speedBtn = document.createElement('button');
+    this.speedBtn.type = 'button';
+    this.speedBtn.className = 'tb-btn tb-speed-btn';
+    this.speedBtn.title = 'Hız (1× / 2×)';
+    this.speedBtn.setAttribute('aria-label', 'Simülasyon hızını değiştir');
+    this.speedBtn.addEventListener('click', () => {
+      this.callbacks.onSetSpeed(this.speed === 2 ? 1 : 2);
     });
 
     this.pauseBtn = this.makeIconBtn('pause', 'Duraklat / Devam', () => {
@@ -421,14 +449,39 @@ export class TerritoryBattleControls {
       this.callbacks.onToggleMute();
     });
 
+    this.cleanStageBtn = this.makeIconBtn('eyeOff', 'Temiz Sahne (H)', () => {
+      this.toggleCleanStage(true);
+    });
+
     this.deckBtn = document.createElement('button');
     this.deckBtn.type = 'button';
     this.deckBtn.className = 'tb-btn';
-    this.deckBtn.append(createIcon('sliders', 15), document.createTextNode('Ayarlar'));
+    this.deckBtn.setAttribute('aria-label', 'Savaş Stüdyosu Ayarları');
+    const settingsText = document.createElement('span');
+    settingsText.className = 'tb-hide-xs';
+    settingsText.textContent = 'Ayarlar';
+    this.deckBtn.append(createIcon('sliders', 15), settingsText);
     this.deckBtn.addEventListener('click', () => this.toggleDrawer());
 
-    dock.append(this.scenarioSelect, this.pauseBtn, resetBtn, this.muteBtn, this.deckBtn);
-    this.root.append(this.drawerEl, dock);
+    this.restoreBtn = document.createElement('button');
+    this.restoreBtn.type = 'button';
+    this.restoreBtn.className = 'tb-restore-btn';
+    this.restoreBtn.setAttribute('aria-label', 'Kontrolleri göster');
+    this.restoreBtn.title = 'Kontrolleri Göster (H)';
+    this.restoreBtn.hidden = true;
+    this.restoreBtn.append(createIcon('eye', 16));
+    this.restoreBtn.addEventListener('click', () => this.toggleCleanStage(false));
+
+    this.dockEl.append(
+      this.scenarioSelect,
+      this.speedBtn,
+      this.pauseBtn,
+      resetBtn,
+      this.muteBtn,
+      this.cleanStageBtn,
+      this.deckBtn
+    );
+    this.root.append(this.drawerEl, this.dockEl, this.restoreBtn);
   }
 
   private renderScenarioOptions(): void {
@@ -472,7 +525,19 @@ export class TerritoryBattleControls {
 
   private toggleDrawer(force?: boolean): void {
     this.drawerOpen = force !== undefined ? force : !this.drawerOpen;
+    if (this.drawerOpen && this.cleanStage) {
+      this.cleanStage = false;
+    }
     this.drawerEl.classList.toggle('is-open', this.drawerOpen);
+    this.syncState();
+  }
+
+  private toggleCleanStage(force?: boolean): void {
+    this.cleanStage = force !== undefined ? force : !this.cleanStage;
+    if (this.cleanStage && this.drawerOpen) {
+      this.drawerOpen = false;
+      this.drawerEl.classList.remove('is-open');
+    }
     this.syncState();
   }
 
@@ -1154,6 +1219,14 @@ export class TerritoryBattleControls {
     this.muteBtn.innerHTML = '';
     this.muteBtn.append(createIcon(this.muted ? 'volumeOff' : 'volumeOn', 16));
     this.muteBtn.setAttribute('aria-pressed', String(this.muted));
+
+    this.speedBtn.textContent = `${this.speed}×`;
+    this.speedBtn.setAttribute('aria-pressed', String(this.speed !== 1));
+    this.speedBtn.classList.toggle('is-active', this.speed !== 1);
+
+    this.cleanStageBtn.setAttribute('aria-pressed', String(this.cleanStage));
+    this.dockEl.classList.toggle('is-hidden', this.cleanStage);
+    this.restoreBtn.hidden = !this.cleanStage;
 
     this.deckBtn.setAttribute('aria-pressed', String(this.drawerOpen));
     this.deckBtn.classList.toggle('is-active', this.drawerOpen);

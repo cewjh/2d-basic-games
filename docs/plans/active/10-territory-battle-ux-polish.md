@@ -200,7 +200,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Upgrade `src/audio/soundMap.ts` (combo pentatonic ladder + timbre variation, distinct `bomb`/`split`/`pierce`/`giant` pickup audio, lead-change stinger, final-5s countdown tick, `180 ms` blast ducking) and wire `soundMap` + `PresentationDirector` inside `src/main.ts`.
   - Proof: `npm test -- games/territory-battle && npm run typecheck`
 
-- [ ] **Commit 5:** `feat(territory-battle): add dock speed and clean-stage controls and fix select chrome`
+- [x] **Commit 5:** `feat(territory-battle): add dock speed and clean-stage controls and fix select chrome`
   - Work: Update `index.html`, `src/ui/controls.ts` (`DEFAULT_ADD_TEAM_COLORS` `#D946EF`, `<select>` `::picker-icon` / truncation fix, `1× / 2×` speed toggle, `"Temiz Sahne"` clean-stage mode + `H` shortcut + accessible restore pill), and `src/main.ts` integration.
   - Proof: `npm run verify`
 

@@ -27,7 +27,8 @@ export function renderWheel(
   ctx: CanvasRenderingContext2D,
   wheel: WheelEntity,
   team: TeamConfig,
-  theme: TerritoryTheme
+  theme: TerritoryTheme,
+  roundedSharePct?: number
 ): void {
   ctx.save();
 
@@ -140,7 +141,15 @@ export function renderWheel(
   ctx.font = '700 25px "Chakra Petch", sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(team.label.slice(0, 12), infoX + 20, cardY + 31);
+  ctx.fillText(team.label.slice(0, 12), infoX + 20, cardY + 31, 185);
+
+  if (roundedSharePct !== undefined) {
+    ctx.fillStyle = team.color;
+    ctx.font = '700 22px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`%${roundedSharePct}`, cardX + cardW - 18, cardY + 31);
+  }
+  ctx.textAlign = 'left';
 
   // Stored Ammo / Firing readout
   const ammoLabel = !wheel.alive
