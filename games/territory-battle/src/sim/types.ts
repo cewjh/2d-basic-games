@@ -189,6 +189,7 @@ export interface RpsUnitEntity {
   vy: number;
   radius: number;
   convertFlash: number;
+  convertCooldown: number;
 }
 
 export interface TeamStats {

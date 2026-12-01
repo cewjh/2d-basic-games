@@ -317,7 +317,8 @@ export class TerritoryBattleEngine {
             vx: Math.cos(angle) * s.rules.unitSpeed,
             vy: Math.sin(angle) * s.rules.unitSpeed,
             radius: unitRadius,
-            convertFlash: 0
+            convertFlash: 0,
+            convertCooldown: 0
           });
         }
       }

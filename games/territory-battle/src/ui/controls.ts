@@ -150,6 +150,7 @@ export interface ControlsCallbacks {
   onReset: () => void;
   onToggleMute: () => void;
   onSetSpeed: (speed: number) => void;
+  onToggleSeedLock: (locked: boolean) => void;
   onApplyScenario: (scenario: ScenarioConfig) => void;
   onLiveVisualUpdate: (teams: TeamConfig[], themeId: ThemeId, showEyes: boolean) => void;
   onSaveCustomScenario: (scenario: ScenarioConfig) => void;
@@ -168,6 +169,7 @@ export class TerritoryBattleControls {
   private paused = false;
   private muted = false;
   private speed = 1;
+  private seedLocked = false;
   private drawerOpen = false;
   private cleanStage = false;
   private statusNotice: { kind: 'status' | 'error'; text: string } | null = null;
@@ -178,6 +180,7 @@ export class TerritoryBattleControls {
   private scenarioSelect!: HTMLSelectElement;
   private speedBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
+  private resetBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
   private cleanStageBtn!: HTMLButtonElement;
   private deckBtn!: HTMLButtonElement;
@@ -258,6 +261,14 @@ export class TerritoryBattleControls {
 
   setSpeed(speed: number): void {
     this.speed = speed;
+    this.syncState();
+  }
+
+  setSeedLocked(locked: boolean): void {
+    this.seedLocked = locked;
+    if (this.drawerOpen && this.activeTab === 'map') {
+      this.renderActiveTab();
+    }
     this.syncState();
   }
 
@@ -450,7 +461,7 @@ export class TerritoryBattleControls {
       this.callbacks.onTogglePause();
     });
 
-    const resetBtn = this.makeIconBtn('reset', 'Sıfırla', () => {
+    this.resetBtn = this.makeIconBtn('reset', 'Yeni Maç / Sıfırla (R)', () => {
       this.callbacks.onReset();
     });
 
@@ -485,7 +496,7 @@ export class TerritoryBattleControls {
       selectWrap,
       this.speedBtn,
       this.pauseBtn,
-      resetBtn,
+      this.resetBtn,
       this.muteBtn,
       this.cleanStageBtn,
       this.deckBtn
@@ -1167,8 +1178,12 @@ export class TerritoryBattleControls {
     });
     importLabel.append(importInput);
 
+    const seedLockBtn = this.makeToggleBtn('Tohumu Sabitle', this.seedLocked, (next) => {
+      this.callbacks.onToggleSeedLock(next);
+    });
+
     jsonRow.append(copyBtn, downloadBtn, importLabel);
-    advBody.append(speedField, row1, row2, jsonRow);
+    advBody.append(speedField, row1, seedLockBtn, row2, jsonRow);
     adv.append(summary, advBody);
     this.drawerBodyEl.append(adv);
   }
@@ -1224,6 +1239,10 @@ export class TerritoryBattleControls {
     this.pauseBtn.append(createIcon(this.paused ? 'play' : 'pause', 16));
     this.pauseBtn.setAttribute('aria-label', this.paused ? 'Devam Et' : 'Duraklat');
     this.pauseBtn.setAttribute('aria-pressed', String(this.paused));
+
+    const resetLabel = this.seedLocked ? 'Aynı Tohumla Sıfırla (R)' : 'Yeni Maç / Sıfırla (R)';
+    this.resetBtn.title = resetLabel;
+    this.resetBtn.setAttribute('aria-label', resetLabel);
 
     this.muteBtn.innerHTML = '';
     this.muteBtn.append(createIcon(this.muted ? 'volumeOff' : 'volumeOn', 16));

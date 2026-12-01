@@ -546,6 +546,9 @@ export function stepRpsUnits(
     if (u.convertFlash > 0) {
       u.convertFlash = Math.max(0, u.convertFlash - dt);
     }
+    if (u.convertCooldown > 0) {
+      u.convertCooldown = Math.max(0, u.convertCooldown - dt);
+    }
 
     spatialHash.query(u.x, u.y, steerRadius, nearby);
 
@@ -566,7 +569,7 @@ export function stepRpsUnits(
       const dSq = dx * dx + dy * dy;
 
       if (other.teamSlot === u.teamSlot) {
-        const minSep = (u.radius + other.radius) * 1.35;
+        const minSep = (u.radius + other.radius) * 1.65;
         if (dSq > 0.01 && dSq < minSep * minSep) {
           const d = Math.sqrt(dSq);
           const push = (minSep - d) / minSep;
@@ -626,8 +629,8 @@ export function stepRpsUnits(
     if (u.y - ARENA_Y < wallMargin) dirY += 0.65;
     if (ARENA_Y + ARENA_SIZE - u.y < wallMargin) dirY -= 0.65;
 
-    dirX += sepX * 0.9 + rng.range(-0.12, 0.12);
-    dirY += sepY * 0.9 + rng.range(-0.12, 0.12);
+    dirX += sepX * 1.45 + rng.range(-0.12, 0.12);
+    dirY += sepY * 1.45 + rng.range(-0.12, 0.12);
 
     const dirLen = Math.hypot(dirX, dirY);
     const targetSpeed = nearestPrey ? chaseSpeed : unitSpeed * 0.9;
@@ -735,6 +738,14 @@ export function stepRpsUnits(
   }
 
   const eliminatedSet = new Set<RpsUnitEntity>();
+  const convertedSet = new Set<RpsUnitEntity>();
+  const attackedThisTick = new Set<RpsUnitEntity>();
+  const pendingConversions: Array<{
+    winner: RpsUnitEntity;
+    loser: RpsUnitEntity;
+    nx: number;
+    ny: number;
+  }> = [];
   const contactRadius = 42;
 
   for (let i = 0; i < units.length; i += 1) {
@@ -767,24 +778,27 @@ export function stepRpsUnits(
         loser = a;
       }
 
-      if (winner && loser) {
+      const dist = Math.sqrt(dSq) || 1;
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      if (
+        winner &&
+        loser &&
+        winner.convertFlash <= 0 &&
+        winner.convertCooldown <= 0 &&
+        !attackedThisTick.has(winner) &&
+        !convertedSet.has(winner) &&
+        !convertedSet.has(loser)
+      ) {
         if (rpsRule === 'conversion') {
-          const prevSlot = loser.teamSlot;
-          loser.teamSlot = winner.teamSlot;
-          loser.teamId = winner.teamId;
-          loser.color = winner.color;
-          loser.accentColor = winner.accentColor;
-          loser.avatarUrl = winner.avatarUrl;
-          loser.emblem = winner.emblem;
-          loser.convertFlash = 0.28;
-          conversions.push({
-            winnerSlot: winner.teamSlot,
-            loserSlot: prevSlot,
-            x: loser.x,
-            y: loser.y,
-            color: winner.color
-          });
+          attackedThisTick.add(winner);
+          convertedSet.add(loser);
+          const sign = winner === a ? 1 : -1;
+          pendingConversions.push({ winner, loser, nx: nx * sign, ny: ny * sign });
         } else {
+          attackedThisTick.add(winner);
+          winner.convertCooldown = 0.16;
           eliminatedSet.add(loser);
           eliminations.push({
             winnerSlot: winner.teamSlot,
@@ -796,13 +810,10 @@ export function stepRpsUnits(
         }
       }
 
-      // Soft separation only when both units remain active
+      // Stronger pairwise separation so clustered units don't stack into a single glued blob
       if (!eliminatedSet.has(a) && !eliminatedSet.has(b)) {
-        const dist = Math.sqrt(dSq) || 1;
-        const overlap = (hitDist - dist) * 0.45;
+        const overlap = (hitDist - dist) * 0.85;
         if (overlap > 0) {
-          const nx = dx / dist;
-          const ny = dy / dist;
           a.x = Math.max(minX, Math.min(maxX, a.x - nx * overlap));
           a.y = Math.max(minY, Math.min(maxY, a.y - ny * overlap));
           b.x = Math.max(minX, Math.min(maxX, b.x + nx * overlap));
@@ -810,6 +821,36 @@ export function stepRpsUnits(
         }
       }
     }
+  }
+
+  // Apply buffered conversions simultaneously after the contact loop (prevents same-tick chains)
+  for (let i = 0; i < pendingConversions.length; i += 1) {
+    const { winner, loser, nx, ny } = pendingConversions[i]!;
+    const prevSlot = loser.teamSlot;
+    loser.teamSlot = winner.teamSlot;
+    loser.teamId = winner.teamId;
+    loser.color = winner.color;
+    loser.accentColor = winner.accentColor;
+    loser.avatarUrl = winner.avatarUrl;
+    loser.emblem = winner.emblem;
+    loser.convertFlash = 0.6;
+    winner.convertCooldown = 0.16;
+
+    // Push winner and newly converted unit apart so they scatter cleanly
+    winner.x = Math.max(minX, Math.min(maxX, winner.x - nx * 10));
+    winner.y = Math.max(minY, Math.min(maxY, winner.y - ny * 10));
+    loser.x = Math.max(minX, Math.min(maxX, loser.x + nx * 10));
+    loser.y = Math.max(minY, Math.min(maxY, loser.y + ny * 10));
+    loser.vx = nx * chaseSpeed;
+    loser.vy = ny * chaseSpeed;
+
+    conversions.push({
+      winnerSlot: winner.teamSlot,
+      loserSlot: prevSlot,
+      x: loser.x,
+      y: loser.y,
+      color: winner.color
+    });
   }
 
   if (eliminatedSet.size > 0) {

@@ -368,7 +368,8 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
       vx: 0,
       vy: 0,
       radius: 15,
-      convertFlash: 0
+      convertFlash: 0,
+      convertCooldown: 0
     };
     const rockAtOne: RpsUnitEntity = {
       id: 'u-rock',
@@ -381,7 +382,8 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
       vx: 0,
       vy: 0,
       radius: 15,
-      convertFlash: 0
+      convertFlash: 0,
+      convertCooldown: 0
     };
 
     const units = [scissorsAtZero, rockAtOne];
@@ -389,6 +391,88 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
     expect(res.conversions.length).toBe(1);
     expect(scissorsAtZero.teamSlot).toBe(1);
     expect(rockAtOne.teamSlot).toBe(1);
+  });
+
+  it('prevents same-tick chain conversions and grants newly converted RPS units a passive grace period', () => {
+    const grid = createGrid(32, 'split', 3);
+    const spatialHash = new SpatialHashGrid<RpsUnitEntity>(72);
+    const rng = createRng(777);
+
+    // 1 Paper touches Rock-0, which tightly touches Rock-1..3 in a cluster
+    const units: RpsUnitEntity[] = [
+      {
+        id: 'u-paper',
+        teamId: 'team-2',
+        teamSlot: 2,
+        color: '#38BDF8',
+        emblem: 'paper',
+        x: ARENA_X + 460,
+        y: ARENA_Y + 480,
+        vx: 0,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0
+      },
+      {
+        id: 'u-rock-0',
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        emblem: 'rock',
+        x: ARENA_X + 482,
+        y: ARENA_Y + 480,
+        vx: 0,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0
+      },
+      {
+        id: 'u-rock-1',
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        emblem: 'rock',
+        x: ARENA_X + 506,
+        y: ARENA_Y + 480,
+        vx: 0,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0
+      },
+      {
+        id: 'u-rock-2',
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        emblem: 'rock',
+        x: ARENA_X + 530,
+        y: ARENA_Y + 480,
+        vx: 0,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0
+      }
+    ];
+
+    const res1 = stepRpsUnits(units, spatialHash, grid, 175, 'conversion', false, 1 / SIM_HZ, rng);
+    // Only Rock-0 is converted on tick 1; Paper goes on 0.16s cooldown and Rock-0 enters 0.60s passive grace
+    expect(res1.conversions.length).toBe(1);
+    expect(units[1]!.teamSlot).toBe(2);
+    expect(units[1]!.convertFlash).toBeCloseTo(0.6, 2);
+    expect(units[2]!.teamSlot).toBe(1);
+    expect(units[3]!.teamSlot).toBe(1);
+
+    // Step 10 ticks (~83 ms): newly converted Rock-0 cannot convert Rock-1/2 while convertFlash > 0
+    for (let t = 0; t < 10; t += 1) {
+      units[0]!.x = ARENA_X + 200; // keep original Paper far away so only Rock-0 is near Rock-1/2
+      stepRpsUnits(units, spatialHash, grid, 175, 'conversion', false, 1 / SIM_HZ, rng);
+    }
+    expect(units[2]!.teamSlot).toBe(1);
+    expect(units[3]!.teamSlot).toBe(1);
   });
 
   it('cleans up destroyed core balls without skipping surviving balls mid-loop and exposes effectiveDominationPct', () => {
