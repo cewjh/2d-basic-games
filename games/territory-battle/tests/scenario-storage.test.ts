@@ -34,11 +34,12 @@ function createMemoryStorage(): StorageReadWriter {
 }
 
 describe('territory-battle scenario normalization & storage', () => {
-  it('validates and preserves all 4 built-in presets', () => {
+  it('validates and preserves all 5 built-in presets', () => {
     for (const file of [
       'classic-pong-wars.json',
       'quad-cannon-wheel.json',
       'rps-showdown.json',
+      'swarm-clash.json',
       'underdog-comeback.json'
     ]) {
       const preset = loadPreset(file);
@@ -85,6 +86,46 @@ describe('territory-battle scenario normalization & storage', () => {
       expect(res.scenario.rules.maxDurationSec).toBe(180);
       expect(res.scenario.rules.unitsPerTeam).toBe(10);
       expect(res.scenario.seed).toBe(1);
+    }
+  });
+
+  it('normalizes swarm-clash with 2-4 custom teams, custom emblems, and unitHp bounds (1..6, default 1)', () => {
+    const swarmDefault = normalizeScenario({
+      id: 'swarm-custom-2',
+      name: 'Düello Sürüsü',
+      gameMode: 'swarm-clash',
+      teams: [
+        { label: 'Kurtlar', color: '#FF4D2E', emblem: 'bolt' },
+        { label: 'Şahinler', color: '#38BDF8', emblem: 'crown' },
+        { label: 'Kartallar', color: '#FACC15', emblem: 'shield' },
+        { label: 'Aslanlar', color: '#D946EF', emblem: 'star' }
+      ],
+      rules: {
+        unitHp: 99
+      }
+    });
+    expect(swarmDefault.ok).toBe(true);
+    if (swarmDefault.ok) {
+      expect(swarmDefault.scenario.teams).toHaveLength(4);
+      expect(swarmDefault.scenario.teams[0]!.emblem).toBe('bolt');
+      expect(swarmDefault.scenario.teams[1]!.emblem).toBe('crown');
+      expect(swarmDefault.scenario.rules.unitHp).toBe(6);
+      expect(swarmDefault.scenario.rules.showEyes).toBe(false);
+    }
+
+    const swarmUnspecifiedHp = normalizeScenario({
+      id: 'swarm-default-hp',
+      gameMode: 'swarm-clash',
+      teams: [
+        { label: 'A', color: '#FF4D2E', emblem: 'star' },
+        { label: 'B', color: '#38BDF8', emblem: 'shield' }
+      ],
+      rules: {}
+    });
+    expect(swarmUnspecifiedHp.ok).toBe(true);
+    if (swarmUnspecifiedHp.ok) {
+      expect(swarmUnspecifiedHp.scenario.teams).toHaveLength(2);
+      expect(swarmUnspecifiedHp.scenario.rules.unitHp).toBe(1);
     }
   });
 

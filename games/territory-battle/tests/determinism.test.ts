@@ -23,6 +23,7 @@ describe('territory-battle seed determinism', () => {
     'classic-pong-wars.json',
     'quad-cannon-wheel.json',
     'rps-showdown.json',
+    'swarm-clash.json',
     'underdog-comeback.json'
   ];
 

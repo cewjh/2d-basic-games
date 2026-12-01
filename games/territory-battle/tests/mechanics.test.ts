@@ -22,6 +22,7 @@ import {
   setCell,
   stepBallOnGrid,
   stepRpsUnits,
+  stepSwarmUnits,
   worldToCell,
   type BallEntity,
   type RpsUnitEntity,
@@ -283,11 +284,12 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
     expect(bombEvents.length).toBeGreaterThan(0);
   });
 
-  it('finishes all 4 built-in presets cleanly within maxDurationSec with zero NaN coordinates', () => {
+  it('finishes all 5 built-in presets cleanly within maxDurationSec with zero NaN coordinates', () => {
     const presets = [
       'classic-pong-wars.json',
       'quad-cannon-wheel.json',
       'rps-showdown.json',
+      'swarm-clash.json',
       'underdog-comeback.json'
     ];
 
@@ -339,6 +341,15 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
     expect(rpsSummary.reason).toBe('last_faction');
     expect(rpsSummary.durationSec).toBeGreaterThanOrEqual(18);
     expect(rpsSummary.durationSec).toBeLessThanOrEqual(52);
+
+    const swarm = loadPreset('swarm-clash.json');
+    const swarmEngine = new TerritoryBattleEngine(swarm);
+    swarmEngine.stepTicks((swarm.rules.maxDurationSec + 1) * SIM_HZ);
+    const swarmSummary = swarmEngine.getSummary()!;
+    expect(swarmEngine.getState().endgameSurge).toBe(true);
+    expect(swarmSummary.reason).toBe('last_faction');
+    expect(swarmSummary.durationSec).toBeGreaterThanOrEqual(18);
+    expect(swarmSummary.durationSec).toBeLessThanOrEqual(52);
 
     const underdog = loadPreset('underdog-comeback.json');
     const underdogEngine = new TerritoryBattleEngine(underdog);
@@ -554,5 +565,185 @@ describe('territory-battle mechanics, anti-tunneling, and caps', () => {
     expect(adj.has('1-2')).toBe(true);
     expect(adj.has('2-3')).toBe(true);
     expect(adj.has('1-3')).toBe(true);
+  });
+
+  it('dynamically partitions N-team Voronoi grids fairly for N = 2, 3, 4, 5 and organic seeds', () => {
+    for (const n of [2, 3, 4, 5]) {
+      const grid = createGrid(32, 'split', n);
+      const counts = countTeamCells(grid, n);
+      const expected = 1 / n;
+      let sum = 0;
+      for (let slot = 1; slot <= n; slot += 1) {
+        const share = counts[slot]! / grid.totalPlayable;
+        sum += counts[slot]!;
+        expect(share).toBeGreaterThanOrEqual(expected - 0.05);
+        expect(share).toBeLessThanOrEqual(expected + 0.05);
+      }
+      expect(sum).toBe(grid.totalPlayable);
+    }
+
+    const organic = createGrid(32, 'split', 4, 20263290);
+    const organicCounts = countTeamCells(organic, 4);
+    for (let slot = 1; slot <= 4; slot += 1) {
+      const share = organicCounts[slot]! / organic.totalPlayable;
+      expect(share).toBeGreaterThanOrEqual(0.18);
+      expect(share).toBeLessThanOrEqual(0.32);
+    }
+  });
+
+  it('supports 2, 3, and 4 custom teams in swarm-clash and engages actively with 2 teams (no passive fleeing)', () => {
+    const base = loadPreset('swarm-clash.json');
+    for (const teamCount of [2, 3, 4]) {
+      const scenario: ScenarioConfig = {
+        ...base,
+        id: `swarm-${teamCount}`,
+        teams: base.teams.slice(0, teamCount),
+        rules: {
+          ...base.rules,
+          unitsPerTeam: 12,
+          unitHp: 1,
+          maxDurationSec: 45
+        }
+      };
+      const engine = new TerritoryBattleEngine(scenario);
+      expect(engine.getState().teams).toHaveLength(teamCount);
+      expect(engine.getState().rpsUnits[0]!.emblem).toBe(base.teams[0]!.emblem);
+
+      // Step 2.5 s so 2-team units actively close toward enemy rather than running away
+      engine.stepTicks(Math.round(SIM_HZ * 2.5));
+      if (teamCount === 2) {
+        engine.stepTicks(SIM_HZ * 44);
+        const summary = engine.getSummary();
+        expect(engine.getState().phase).toBe('finished');
+        expect(summary?.reason).toBe('last_faction');
+      }
+    }
+  });
+
+  it('resolves instant conversion at unitHp=1 with anti-cascade grace and multi-hit HP reduction at unitHp=3', () => {
+    const grid = createGrid(32, 'split', 2);
+    const spatialHash = new SpatialHashGrid<RpsUnitEntity>(72);
+    const rng = createRng(9123);
+
+    // 1) unitHp = 1 instant touch + anti-cascade grace
+    const units1: RpsUnitEntity[] = [
+      {
+        id: 'a1',
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        emblem: 'crown',
+        x: ARENA_X + 180,
+        y: ARENA_Y + 300,
+        vx: 160,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0,
+        hp: 1,
+        maxHp: 1,
+        hitFlash: 0
+      },
+      {
+        id: 'b1',
+        teamId: 'team-2',
+        teamSlot: 2,
+        color: '#38BDF8',
+        emblem: 'shield',
+        x: ARENA_X + 206,
+        y: ARENA_Y + 300,
+        vx: -160,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0,
+        hp: 1,
+        maxHp: 1,
+        hitFlash: 0
+      },
+      {
+        id: 'a2',
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        emblem: 'crown',
+        x: ARENA_X + 152,
+        y: ARENA_Y + 300,
+        vx: 160,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0,
+        hp: 1,
+        maxHp: 1,
+        hitFlash: 0
+      }
+    ];
+
+    const res1 = stepSwarmUnits(units1, spatialHash, grid, 160, 'conversion', 1, false, 1 / SIM_HZ, rng);
+    expect(res1.conversions).toHaveLength(1);
+    const converted = units1.find((u) => u.convertFlash > 0)!;
+    expect(converted.convertFlash).toBeCloseTo(0.65, 2);
+
+    // 2) unitHp = 3 deals non-lethal damage on first hit and eliminates when HP reaches 0
+    const units3: RpsUnitEntity[] = [
+      {
+        id: 'h1',
+        teamId: 'team-1',
+        teamSlot: 1,
+        color: '#FF4D2E',
+        emblem: 'crown',
+        x: ARENA_X + 220,
+        y: ARENA_Y + 420,
+        vx: 160,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0,
+        hp: 3,
+        maxHp: 3,
+        hitFlash: 0
+      },
+      {
+        id: 'h2',
+        teamId: 'team-2',
+        teamSlot: 2,
+        color: '#38BDF8',
+        emblem: 'shield',
+        x: ARENA_X + 244,
+        y: ARENA_Y + 420,
+        vx: -160,
+        vy: 0,
+        radius: 19,
+        convertFlash: 0,
+        convertCooldown: 0,
+        hp: 3,
+        maxHp: 3,
+        hitFlash: 0
+      }
+    ];
+    const res3a = stepSwarmUnits(units3, spatialHash, grid, 160, 'elimination', 3, false, 1 / SIM_HZ, rng);
+    expect(res3a.eliminations).toHaveLength(0);
+    expect(units3).toHaveLength(2);
+    expect(units3[0]!.hp! + units3[1]!.hp!).toBeLessThan(6);
+
+    // Step at 120 Hz until repeated clashes reduce the loser's HP to 0 and trigger elimination
+    let totalElims = 0;
+    for (let t = 0; t < SIM_HZ * 8 && units3.length === 2; t += 1) {
+      const step = stepSwarmUnits(
+        units3,
+        spatialHash,
+        grid,
+        160,
+        'elimination',
+        3,
+        false,
+        1 / SIM_HZ,
+        rng
+      );
+      totalElims += step.eliminations.length;
+    }
+    expect(totalElims).toBe(1);
+    expect(units3).toHaveLength(1);
   });
 });

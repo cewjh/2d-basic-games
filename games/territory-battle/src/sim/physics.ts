@@ -702,7 +702,10 @@ export function stepSwarmUnits(
     let allyAlignX = 0;
     let allyAlignY = 0;
     let allySquadCount = 0;
-    const isLowHpRetreat = safeUnitHp >= 2 && (u.hp ?? safeUnitHp) === 1;
+    let threatX = 0;
+    let threatY = 0;
+    let threatWeight = 0;
+    const isLowHpRetreat = !endgameSurge && safeUnitHp >= 2 && (u.hp ?? safeUnitHp) === 1;
 
     for (let j = 0; j < nearby.length; j += 1) {
       const other = nearby[j]!;
@@ -739,9 +742,19 @@ export function stepSwarmUnits(
         writeContextDirectional(INTEREST_MAP, nx, ny, prox * weakenedBonus, 0);
 
         if (isLowHpRetreat && d < 95) {
-          writeContextDirectional(DANGER_MAP, nx, ny, 0.7 * (1 - d / 110), 0.15);
+          const tw = 0.7 * (1 - d / 110);
+          if (tw > threatWeight) {
+            threatWeight = tw;
+            threatX = nx;
+            threatY = ny;
+          }
         }
       }
+    }
+
+    // Only pull back on critical 1 HP when nearby squadmates exist to regroup with
+    if (isLowHpRetreat && allySquadCount > 0 && threatWeight > 0) {
+      writeContextDirectional(DANGER_MAP, threatX, threatY, threatWeight, 0.15);
     }
 
     if (allySquadCount > 0) {
@@ -984,10 +997,7 @@ export function stepSwarmUnits(
           const prevWinnerHp = winner.hp ?? safeUnitHp;
           loser.hp = Math.max(0, prevLoserHp - dmgToLoser);
           loser.hitFlash = 0.16;
-          winner.hp =
-            loser.hp <= 0
-              ? Math.max(1, prevWinnerHp - dmgToWinner)
-              : Math.max(0, prevWinnerHp - dmgToWinner);
+          winner.hp = Math.max(1, prevWinnerHp - dmgToWinner);
           if (dmgToWinner > 0) {
             winner.hitFlash = 0.14;
           }
