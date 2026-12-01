@@ -672,13 +672,56 @@ export function stepSwarmUnits(
   const safeUnitHp = Math.max(1, Math.min(6, Math.round(unitHp)));
   const nearby: RpsUnitEntity[] = [];
   const chaseSpeed = unitSpeed * (endgameSurge ? 1.24 : 1.0);
-  const steerRadius = 280;
+  const engageRadius = endgameSurge ? 240 : 155;
+  const queryRadius = Math.max(engageRadius, 140);
   const minX = ARENA_X + 20;
   const maxX = ARENA_X + ARENA_SIZE - 20;
   const minY = ARENA_Y + 20;
   const maxY = ARENA_Y + ARENA_SIZE - 20;
 
-  // Steering & movement pass (12-direction Interest / Danger context maps)
+  // Build distributed live frontier points per team (capped at <=28 pts/team) once per tick
+  const rawFrontiers: Array<Array<{ x: number; y: number }>> = Array.from({ length: 9 }, () => []);
+  const gridSize = grid.size;
+  const cells = grid.cells;
+  for (let r = 0; r < gridSize; r += 1) {
+    const rowOff = r * gridSize;
+    for (let c = 0; c < gridSize; c += 1) {
+      const owner = cells[rowOff + c]!;
+      if (owner < 1 || owner >= 9 || owner === CELL_WALL) continue;
+      const hasDiffNeighbor =
+        (c + 1 < gridSize && cells[rowOff + c + 1] !== CELL_WALL && cells[rowOff + c + 1] !== owner) ||
+        (c - 1 >= 0 && cells[rowOff + c - 1] !== CELL_WALL && cells[rowOff + c - 1] !== owner) ||
+        (r + 1 < gridSize && cells[(r + 1) * gridSize + c] !== CELL_WALL && cells[(r + 1) * gridSize + c] !== owner) ||
+        (r - 1 >= 0 && cells[(r - 1) * gridSize + c] !== CELL_WALL && cells[(r - 1) * gridSize + c] !== owner);
+      if (hasDiffNeighbor) {
+        rawFrontiers[owner]!.push(cellToWorldCenter(grid, c, r));
+      }
+    }
+  }
+
+  const frontiersBySlot: Array<Array<{ x: number; y: number; alliesNear: number }>> = Array.from(
+    { length: 9 },
+    () => []
+  );
+  for (let s = 1; s < 9; s += 1) {
+    const arr = rawFrontiers[s]!;
+    if (arr.length === 0) continue;
+    const count = Math.min(28, arr.length);
+    const step = arr.length / count;
+    const sampled: Array<{ x: number; y: number; alliesNear: number }> = [];
+    for (let k = 0; k < count; k += 1) {
+      const pt = arr[Math.floor(k * step)]!;
+      spatialHash.query(pt.x, pt.y, 70, nearby);
+      let alliesNear = 0;
+      for (let q = 0; q < nearby.length; q += 1) {
+        if (nearby[q]!.teamSlot === s) alliesNear += 1;
+      }
+      sampled.push({ x: pt.x, y: pt.y, alliesNear });
+    }
+    frontiersBySlot[s] = sampled;
+  }
+
+  // Steering & movement pass (12-direction Frontier Push context maps)
   for (let i = 0; i < units.length; i += 1) {
     const u = units[i]!;
     if (u.convertFlash > 0) {
@@ -694,14 +737,20 @@ export function stepSwarmUnits(
     INTEREST_MAP.fill(0);
     DANGER_MAP.fill(0);
 
-    spatialHash.query(u.x, u.y, steerRadius, nearby);
+    // Subtle forward persistence keeps movement smooth & calm without frantic jitter
+    const curVLen = Math.hypot(u.vx, u.vy);
+    if (curVLen > 1e-4) {
+      addContextInterest(u.vx / curVLen, u.vy / curVLen, 0.28);
+    }
 
-    let hasLocalEnemy = false;
-    let allyCohesionX = 0;
-    let allyCohesionY = 0;
-    let allyAlignX = 0;
-    let allyAlignY = 0;
-    let allySquadCount = 0;
+    spatialHash.query(u.x, u.y, queryRadius, nearby);
+
+    let hasNearbyAlly = false;
+    let bestLocalEnemyScore = Infinity;
+    let bestLocalNx = 0;
+    let bestLocalNy = 0;
+    let bestLocalDist = 0;
+    let bestLocalBonus = 1;
     let threatX = 0;
     let threatY = 0;
     let threatWeight = 0;
@@ -720,26 +769,25 @@ export function stepSwarmUnits(
       const ny = dy / d;
 
       if (other.teamSlot === u.teamSlot) {
-        const minSep = (u.radius + other.radius) * 1.65;
+        if (d < 140) hasNearbyAlly = true;
+        const minSep = (u.radius + other.radius) * 1.48;
         if (d < minSep) {
-          const push = ((minSep - d) / minSep) * 1.25;
-          writeContextDirectional(DANGER_MAP, nx, ny, push, 0.1);
-          addContextInterest(-nx, -ny, push * 0.55);
-        } else if (d < 155) {
-          allyCohesionX += nx;
-          allyCohesionY += ny;
-          const ov = Math.hypot(other.vx, other.vy) || 1;
-          allyAlignX += other.vx / ov;
-          allyAlignY += other.vy / ov;
-          allySquadCount += 1;
+          const frac = (minSep - d) / minSep;
+          writeContextDirectional(DANGER_MAP, nx, ny, frac * 1.35, 0.1);
+          addContextInterest(-nx, -ny, frac * 0.55);
         }
-      } else {
-        hasLocalEnemy = true;
-        const prox = (1 - Math.min(1, d / steerRadius)) * 1.15 + 0.35;
+      } else if (d <= engageRadius) {
         const otherMax = other.maxHp ?? safeUnitHp;
         const otherHp = other.hp ?? otherMax;
         const weakenedBonus = 1 + Math.max(0, otherMax - otherHp) * 0.25;
-        writeContextDirectional(INTEREST_MAP, nx, ny, prox * weakenedBonus, 0);
+        const score = d / weakenedBonus;
+        if (score < bestLocalEnemyScore) {
+          bestLocalEnemyScore = score;
+          bestLocalNx = nx;
+          bestLocalNy = ny;
+          bestLocalDist = d;
+          bestLocalBonus = weakenedBonus;
+        }
 
         if (isLowHpRetreat && d < 95) {
           const tw = 0.7 * (1 - d / 110);
@@ -752,34 +800,27 @@ export function stepSwarmUnits(
       }
     }
 
-    // Only pull back on critical 1 HP when nearby squadmates exist to regroup with
-    if (isLowHpRetreat && allySquadCount > 0 && threatWeight > 0) {
+    if (isLowHpRetreat && hasNearbyAlly && threatWeight > 0) {
       writeContextDirectional(DANGER_MAP, threatX, threatY, threatWeight, 0.15);
     }
 
-    if (allySquadCount > 0) {
-      const cLen = Math.hypot(allyCohesionX, allyCohesionY);
-      if (cLen > 1e-4) {
-        addContextInterest(
-          allyCohesionX / cLen,
-          allyCohesionY / cLen,
-          isLowHpRetreat ? 0.55 : 0.24
-        );
-      }
-      const aLen = Math.hypot(allyAlignX, allyAlignY);
-      if (aLen > 1e-4) {
-        addContextInterest(allyAlignX / aLen, allyAlignY / aLen, 0.18);
-      }
+    // Melee/frontline duel attack
+    const hasMeleeTarget = bestLocalEnemyScore < Infinity;
+    if (hasMeleeTarget) {
+      const prox = (1 - Math.min(1, bestLocalDist / engageRadius)) * 1.05 + 0.45;
+      writeContextDirectional(INTEREST_MAP, bestLocalNx, bestLocalNy, prox * bestLocalBonus, 0);
     }
 
-    // Global nearest enemy fallback so active units always push toward surviving opponents
-    if (!hasLocalEnemy) {
+    // Distributed Frontier Push + global enemy sweep when outside duel range
+    if (!hasMeleeTarget) {
+      let enemyCount = 0;
       let bestDistSq = Infinity;
       let bestDx = 0;
       let bestDy = 0;
       for (let j = 0; j < units.length; j += 1) {
         const other = units[j]!;
         if (other.teamSlot === u.teamSlot) continue;
+        enemyCount += 1;
         const dx = other.x - u.x;
         const dy = other.y - u.y;
         const dSq = dx * dx + dy * dy;
@@ -789,9 +830,41 @@ export function stepSwarmUnits(
           bestDy = dy;
         }
       }
+
+      const teamFrontier = frontiersBySlot[u.teamSlot]!;
+      const huntDirectly = enemyCount <= 3 || teamFrontier.length === 0;
+      if (!huntDirectly) {
+        let bestScore = Infinity;
+        let bestFx = 0;
+        let bestFy = 0;
+        for (let f = 0; f < teamFrontier.length; f += 1) {
+          const pt = teamFrontier[f]!;
+          const dist = Math.hypot(pt.x - u.x, pt.y - u.y);
+          const crowd = Math.max(0, pt.alliesNear - (dist <= 70 ? 1 : 0));
+          const fScore = dist + crowd * 115;
+          if (fScore < bestScore) {
+            bestScore = fScore;
+            bestFx = pt.x;
+            bestFy = pt.y;
+          }
+        }
+        const fdx = bestFx - u.x;
+        const fdy = bestFy - u.y;
+        const fDist = Math.hypot(fdx, fdy);
+        if (fDist > 4) {
+          writeContextDirectional(INTEREST_MAP, fdx / fDist, fdy / fDist, 1.05, 0);
+        }
+      }
+
       if (bestDistSq < Infinity && bestDistSq > 1e-4) {
         const d = Math.sqrt(bestDistSq);
-        writeContextDirectional(INTEREST_MAP, bestDx / d, bestDy / d, 1.25, 0);
+        writeContextDirectional(
+          INTEREST_MAP,
+          bestDx / d,
+          bestDy / d,
+          huntDirectly ? 1.25 : 0.25,
+          0
+        );
       }
     }
 
@@ -874,7 +947,7 @@ export function stepSwarmUnits(
       desiredVy = (dirY / dirLen) * chaseSpeed;
     }
 
-    const blend = Math.min(1, dt * 8.5);
+    const blend = Math.min(1, dt * (endgameSurge ? 6.2 : 5.0));
     u.vx += (desiredVx - u.vx) * blend;
     u.vy += (desiredVy - u.vy) * blend;
     const vLen = Math.hypot(u.vx, u.vy) || 1;
@@ -1070,13 +1143,13 @@ export function stepSwarmUnits(
     loser.maxHp = safeUnitHp;
     loser.hitFlash = 0;
     loser.convertFlash = 0.65;
-    loser.convertCooldown = safeUnitHp <= 1 ? 0.38 : 0.24;
-    winner.convertCooldown = safeUnitHp <= 1 ? 0.38 : 0.24;
+    loser.convertCooldown = safeUnitHp <= 1 ? 0.48 : 0.24;
+    winner.convertCooldown = safeUnitHp <= 1 ? 0.48 : 0.24;
 
-    winner.x = Math.max(minX, Math.min(maxX, winner.x - nx * 14));
-    winner.y = Math.max(minY, Math.min(maxY, winner.y - ny * 14));
-    loser.x = Math.max(minX, Math.min(maxX, loser.x + nx * 14));
-    loser.y = Math.max(minY, Math.min(maxY, loser.y + ny * 14));
+    winner.x = Math.max(minX, Math.min(maxX, winner.x - nx * 11));
+    winner.y = Math.max(minY, Math.min(maxY, winner.y - ny * 11));
+    loser.x = Math.max(minX, Math.min(maxX, loser.x + nx * 11));
+    loser.y = Math.max(minY, Math.min(maxY, loser.y + ny * 11));
     loser.vx = nx * chaseSpeed;
     loser.vy = ny * chaseSpeed;
 

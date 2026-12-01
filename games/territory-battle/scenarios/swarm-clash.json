@@ -3,7 +3,7 @@
   "name": "Sürü Savaşı (4 Takım)",
   "mode": "preset",
   "gameMode": "swarm-clash",
-  "seed": 20263290,
+  "seed": 20263174,
   "themeId": "arcade-clash",
   "teams": [
     {
@@ -54,9 +54,9 @@
     "coreHp": 24,
     "underdogBoost": false,
     "wheelSpeedDeg": 260,
-    "unitsPerTeam": 20,
+    "unitsPerTeam": 14,
     "rpsRule": "conversion",
-    "unitSpeed": 155,
+    "unitSpeed": 145,
     "unitHp": 1,
     "showEyes": false,
     "dominationPct": 85,
