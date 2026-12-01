@@ -39,6 +39,7 @@ type IconName =
   | 'trash'
   | 'download'
   | 'copy'
+  | 'check'
   | 'chevronDown';
 
 type DrawerTab = 'racers' | 'course';
@@ -103,6 +104,7 @@ function createIcon(name: IconName, size = 16): SVGSVGElement {
       'M8 8h12v12H8z',
       'M4 16H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1'
     ],
+    check: ['M20 6L9 17l-5-5'],
     chevronDown: ['M6 9l6 6 6-6']
   };
 
@@ -144,6 +146,7 @@ export class BlockBreakerControls {
   private draftCounter = 1;
   private racerCounter = 1;
   private statusNotice: { kind: 'status' | 'error'; text: string } | null = null;
+  private seedCopyTimer: number | null = null;
   private readonly objectUrls = new Map<string, string>();
   private readonly keydownHandler: (e: KeyboardEvent) => void;
 
@@ -238,10 +241,68 @@ export class BlockBreakerControls {
 
   dispose(): void {
     window.removeEventListener('keydown', this.keydownHandler);
+    if (this.seedCopyTimer !== null) {
+      window.clearTimeout(this.seedCopyTimer);
+      this.seedCopyTimer = null;
+    }
     for (const url of this.objectUrls.values()) {
       URL.revokeObjectURL(url);
     }
     this.objectUrls.clear();
+  }
+
+  private copySeedToClipboard(seedValue: string, btn: HTMLButtonElement): void {
+    const finishCopy = (ok: boolean): void => {
+      if (ok) {
+        if (btn.isConnected) {
+          btn.replaceChildren(createIcon('check', 16));
+        }
+        if (this.seedCopyTimer !== null) {
+          window.clearTimeout(this.seedCopyTimer);
+        }
+        this.seedCopyTimer = window.setTimeout(() => {
+          if (btn.isConnected) {
+            btn.replaceChildren(createIcon('copy', 16));
+          }
+          this.seedCopyTimer = null;
+        }, 1400);
+        this.statusNotice = { kind: 'status', text: `Tohum kopyalandı: ${seedValue}` };
+      } else {
+        this.statusNotice = {
+          kind: 'error',
+          text: 'Pano erişimi engellendi; tohumu elle kopyalayabilirsin.'
+        };
+      }
+      this.syncState();
+    };
+
+    const legacyCopy = (): boolean => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = seedValue;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.append(ta);
+        ta.select();
+        const copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+        ta.remove();
+        return copied;
+      } catch {
+        return false;
+      }
+    };
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard
+        .writeText(seedValue)
+        .then(() => finishCopy(true))
+        .catch(() => finishCopy(legacyCopy()));
+      return;
+    }
+    finishCopy(legacyCopy());
   }
 
   private isSavedCustomId(id: string): boolean {
@@ -877,11 +938,16 @@ export class BlockBreakerControls {
       }
     });
 
+    const copySeedBtn = this.makeIconBtn('copy', 'Tohumu kopyala', () => {
+      const seedValue = seedInput.value.trim() || String(this.draft.seed);
+      this.copySeedToClipboard(seedValue, copySeedBtn);
+    });
+
     const randomSeedBtn = this.makeIconBtn('dice', 'Rastgele Seed', () => {
       this.draft.seed = (this.draft.seed * 1664525 + 1013904223) >>> 0;
       seedInput.value = String(this.draft.seed);
     });
-    seedRow.append(seedInput, randomSeedBtn);
+    seedRow.append(seedInput, copySeedBtn, randomSeedBtn);
 
     const limitsGrid = document.createElement('div');
     limitsGrid.className = 'bb-grid-2';

@@ -81,7 +81,14 @@ function bootstrap(): void {
     return findPreset(id) ?? customScenarios.find((s) => s.id === id);
   };
 
-  let currentScenario: ScenarioConfig = cloneScenario(PRESET_SCENARIOS[0]!);
+  const generateNextSeed = (prevSeed: number): number => {
+    const candidate = 10_000_000 + Math.floor(Math.random() * 90_000_000);
+    return candidate === prevSeed ? ((candidate + 7919) % 90_000_000) + 10_000_000 : candidate;
+  };
+
+  const initialScenario = cloneScenario(PRESET_SCENARIOS[0]!);
+  initialScenario.seed = generateNextSeed(initialScenario.seed);
+  let currentScenario: ScenarioConfig = initialScenario;
 
   const engine = new RingEscapeEngine(currentScenario);
   const renderer = new RingEscapeRenderer();
@@ -201,9 +208,10 @@ function bootstrap(): void {
   let matchEndSent = false;
   let lastStatsPushAt = 0;
 
-  const generateNextSeed = (prevSeed: number): number => {
-    const candidate = 10_000_000 + Math.floor(Math.random() * 90_000_000);
-    return candidate === prevSeed ? ((candidate + 7919) % 90_000_000) + 10_000_000 : candidate;
+  const preparePresetScenario = (preset: ScenarioConfig): ScenarioConfig => {
+    const next = cloneScenario(preset);
+    next.seed = seedLocked ? currentScenario.seed : generateNextSeed(currentScenario.seed);
+    return next;
   };
 
   const unlockAudio = (): void => {
@@ -273,9 +281,14 @@ function bootstrap(): void {
     currentScenario,
     {
       onSelectScenario: (id) => {
-        const found = findScenario(id);
-        if (found) {
-          applyAndReset(found);
+        const preset = findPreset(id);
+        if (preset) {
+          applyAndReset(preparePresetScenario(preset));
+          return;
+        }
+        const custom = customScenarios.find((s) => s.id === id);
+        if (custom) {
+          applyAndReset(custom);
         }
       },
       onTogglePause: () => {
@@ -329,7 +342,7 @@ function bootstrap(): void {
         customScenarios = deleteCustomScenario(scenarioId);
         controls.setCustomScenarios(customScenarios);
         if (currentScenario.id === scenarioId) {
-          applyAndReset(PRESET_SCENARIOS[0]!);
+          applyAndReset(preparePresetScenario(PRESET_SCENARIOS[0]!));
         }
       },
       onSelectCustomAudio: (trackId) => {
