@@ -298,7 +298,7 @@ export class TerritoryBattleRenderer {
       ctx.strokeRect(7, 7, STAGE_WIDTH - 14, STAGE_HEIGHT - 14);
     }
 
-    // Apply camera zoom & deterministic trauma² shake + roll ONLY to the arena stage
+    // Apply camera zoom & deterministic trauma² shake + roll clipped cleanly inside the fixed arena viewport
     const cam = presentation?.getCameraTransform() ?? {
       zoom: 1,
       focusX: ARENA_X + ARENA_SIZE * 0.5,
@@ -307,6 +307,10 @@ export class TerritoryBattleRenderer {
     const shake = fx.getShakeOffset();
 
     ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(ARENA_X, ARENA_Y, ARENA_SIZE, ARENA_SIZE, 16);
+    ctx.clip();
+
     const centerX = ARENA_X + ARENA_SIZE * 0.5;
     const centerY = ARENA_Y + ARENA_SIZE * 0.5;
     ctx.translate(centerX + shake.x, centerY + shake.y);
@@ -314,19 +318,17 @@ export class TerritoryBattleRenderer {
       ctx.rotate(shake.rollRad);
     }
     if (cam.zoom > 1.001) {
+      const maxPan = Math.max(0, (ARENA_SIZE * (cam.zoom - 1)) / (2 * cam.zoom));
+      const clampedFx = Math.max(centerX - maxPan, Math.min(centerX + maxPan, cam.focusX));
+      const clampedFy = Math.max(centerY - maxPan, Math.min(centerY + maxPan, cam.focusY));
       ctx.scale(cam.zoom, cam.zoom);
-      ctx.translate(-cam.focusX, -cam.focusY);
+      ctx.translate(-clampedFx, -clampedFy);
     } else {
       ctx.translate(-centerX, -centerY);
     }
 
     // Sync offscreen dirty-tile grid and blit in 1 drawImage call
     this.syncDirtyGrid(state, theme);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(ARENA_X, ARENA_Y, ARENA_SIZE, ARENA_SIZE, 16);
-    ctx.clip();
 
     if (this.gridCanvas) {
       ctx.drawImage(this.gridCanvas, ARENA_X, ARENA_Y);
@@ -506,16 +508,14 @@ export class TerritoryBattleRenderer {
 
     // FX layer (shockwaves, additive particles, confetti, WCAG stage flash)
     fx.render(ctx);
-    ctx.restore(); // end arena clip
+    ctx.restore(); // end camera + shake + arena clip
 
-    // Arena outer bezel
+    // Fixed arena outer bezel (stays rock-solid even during zoom & shake)
     ctx.strokeStyle = isUrgent ? '#FF4D2E' : theme.arenaBorder;
     ctx.lineWidth = isUrgent ? 5 : 4;
     ctx.beginPath();
     ctx.roundRect(ARENA_X, ARENA_Y, ARENA_SIZE, ARENA_SIZE, 16);
     ctx.stroke();
-
-    ctx.restore(); // end camera + shake
 
     // Top Broadcast HUD (single source of truth: y: 16..244)
     const roundedShares = this.getRoundedShareMap(state);
@@ -910,11 +910,11 @@ export class TerritoryBattleRenderer {
     ctx.textAlign = 'center';
     ctx.fillText(timerText, ARENA_X + ARENA_SIZE - 83, 47);
 
-    // 52 px tall 100% stacked domination bar with ghost trail, 50% tick, inline % & leader crown
+    // 48 px tall 100% stacked domination bar with ghost trail, 50% edge notches, inline % & perched crown
     const barX = ARENA_X;
-    const barY = 86;
+    const barY = 92;
     const barW = ARENA_SIZE;
-    const barH = 52;
+    const barH = 48;
 
     ctx.fillStyle = '#14161B';
     ctx.beginPath();
@@ -982,9 +982,10 @@ export class TerritoryBattleRenderer {
       }
     }
 
-    // 50% midpoint reference tick
-    ctx.fillStyle = 'rgba(13, 14, 17, 0.65)';
-    ctx.fillRect(barX + barW * 0.5 - 1.5, barY, 3, barH);
+    // 50% midpoint edge notches (never cross center numerals)
+    ctx.fillStyle = 'rgba(13, 14, 17, 0.72)';
+    ctx.fillRect(barX + barW * 0.5 - 1.5, barY, 3, 8);
+    ctx.fillRect(barX + barW * 0.5 - 1.5, barY + barH - 8, 3, 8);
     ctx.restore();
 
     ctx.strokeStyle = theme.hudBorder;
@@ -993,8 +994,8 @@ export class TerritoryBattleRenderer {
     ctx.roundRect(barX, barY, barW, barH, 12);
     ctx.stroke();
 
-    // Leader crown pinned above the leading segment
-    drawCrownIcon(ctx, Math.max(barX + 24, Math.min(barX + barW - 24, leaderSegCenterX)), barY - 2, 24);
+    // Leader crown perched cleanly above the leading segment
+    drawCrownIcon(ctx, Math.max(barX + 24, Math.min(barX + barW - 24, leaderSegCenterX)), barY - 10, 22);
 
     // Single-source compact Team Strip below domination bar (skip in cannon-wheel where wheels dock at y=288)
     if (state.gameMode !== 'cannon-wheel') {

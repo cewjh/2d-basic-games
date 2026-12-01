@@ -1,6 +1,6 @@
 # Plan 10: Territory Battle — Spectator UX, Visual Polish & Pacing Overhaul (`games/territory-battle`)
 
-- **Status:** Active — Awaiting Execution Approval (2026-12-01)
+- **Status:** Completed & Archived (2026-12-01)
 - **Scope:** `games/territory-battle/` + shared `docs/SPECTATOR_UX_PRINCIPLES.md` + handoff docs (`docs/NOW.md`, plan archive)
 
 ---
@@ -204,7 +204,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Update `index.html`, `src/ui/controls.ts` (`DEFAULT_ADD_TEAM_COLORS` `#D946EF`, `<select>` `::picker-icon` / truncation fix, `1× / 2×` speed toggle, `"Temiz Sahne"` clean-stage mode + `H` shortcut + accessible restore pill), and `src/main.ts` integration.
   - Proof: `npm run verify`
 
-- [ ] **Commit 6:** `docs(territory-battle): complete 12-point browser visual QA, archive plan 10, and refresh handoff`
+- [x] **Commit 6:** `docs(territory-battle): complete 12-point browser visual QA, archive plan 10, and refresh handoff`
   - Work: Run `npm run dev` and perform full Browser Visual QA via browser subagent at both Mobile (`390×844` standalone) and Desktop (`1440×900` inside `apps/hub`), verifying all 4 presets opening/mid/climax/victory, `1×/2×` speed toggle, `"Temiz Sahne"` clean stage, Studio drawer (`#D946EF` default, `<select>` single chevron, zero clipping), `prefers-reduced-motion` emulation, `0` console errors, and all 12 Spectator UX Criteria. Move `docs/plans/active/10-territory-battle-ux-polish.md` → `docs/plans/archive/10-territory-battle-ux-polish.md` and refresh `docs/NOW.md` (`< 60 lines`).
   - Proof: `npm run verify` exit code `0` + Browser Visual QA screenshots verified against all 12 criteria with `0` console errors.
 
