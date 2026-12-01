@@ -417,6 +417,9 @@ export class TerritoryBattleControls {
     this.dockEl = document.createElement('div');
     this.dockEl.className = 'tb-dock';
 
+    const selectWrap = document.createElement('div');
+    selectWrap.className = 'tb-select-wrap';
+
     this.scenarioSelect = document.createElement('select');
     this.scenarioSelect.className = 'tb-select tb-scenario-select';
     this.scenarioSelect.setAttribute('aria-label', 'Senaryo seç');
@@ -427,6 +430,12 @@ export class TerritoryBattleControls {
       this.statusNotice = null;
       this.callbacks.onSelectScenario(this.scenarioSelect.value);
     });
+
+    const selectArrow = document.createElement('span');
+    selectArrow.className = 'tb-select-arrow';
+    selectArrow.setAttribute('aria-hidden', 'true');
+    selectArrow.append(createIcon('chevronDown', 14));
+    selectWrap.append(this.scenarioSelect, selectArrow);
 
     this.speedBtn = document.createElement('button');
     this.speedBtn.type = 'button';
@@ -473,7 +482,7 @@ export class TerritoryBattleControls {
     this.restoreBtn.addEventListener('click', () => this.toggleCleanStage(false));
 
     this.dockEl.append(
-      this.scenarioSelect,
+      selectWrap,
       this.speedBtn,
       this.pauseBtn,
       resetBtn,

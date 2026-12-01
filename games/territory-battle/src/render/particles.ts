@@ -309,18 +309,9 @@ export class FxSystem {
           }
           this.addTrauma(0.14);
           break;
-        case 'wheel_spin': {
-          const wheel = state.wheels.find((w) => w.teamSlot === ev.teamSlot);
-          if (wheel && (ev.sector === 'x2' || ev.sector === 'bomb' || ev.forced)) {
-            const label = ev.forced
-              ? 'ZORUNLU ATEŞ!'
-              : ev.sector === 'x2'
-                ? `×2 (${ev.storedAmmo})`
-                : 'BOMBA!';
-            this.spawnPopup(wheel.x + 80, wheel.y - 68, label, wheel.color);
-          }
+        case 'wheel_spin':
+          // Wheel card flashes its border, highlights the winning slice, and updates SON/CEPHANE inline
           break;
-        }
         case 'turret_salvo':
           this.spawnBurst(ev.x, ev.y, ev.color, 3, 70, 170, 3.8, 0.2);
           break;

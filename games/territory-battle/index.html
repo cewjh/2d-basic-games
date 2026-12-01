@@ -255,9 +255,38 @@
         font-size: 11px;
       }
 
-      .tb-scenario-select {
+      .tb-select-wrap {
+        position: relative;
         flex: 1 1 auto;
         min-width: 0;
+        display: flex;
+      }
+
+      .tb-scenario-select {
+        width: 100%;
+        min-width: 0;
+        padding-right: 26px;
+        background-image: none;
+      }
+
+      .tb-select-arrow {
+        position: absolute;
+        right: 1px;
+        top: 1px;
+        bottom: 1px;
+        width: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-secondary);
+        background-color: var(--bg-elevated);
+        border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        pointer-events: none;
+        transition: background-color var(--dur-fast) var(--ease-snappy);
+      }
+
+      .tb-select-wrap:hover .tb-select-arrow {
+        background-color: var(--bg-hover);
       }
 
       .tb-speed-btn {
@@ -659,9 +688,9 @@
           min-width: 34px;
         }
         .tb-scenario-select {
-          padding: 8px 22px 8px 8px;
+          padding: 8px 26px 8px 8px;
           background-position: right 6px center;
-          font-size: 11.5px;
+          font-size: 11px;
         }
         .tb-hide-xs {
           display: none;
@@ -677,6 +706,7 @@
       @media (prefers-reduced-motion: reduce) {
         .tb-btn,
         .tb-select,
+        .tb-select-arrow,
         .tb-tab,
         .tb-drawer,
         .tb-dock,
