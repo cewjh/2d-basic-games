@@ -12,10 +12,11 @@
 - **Cloudflare Edge & Deployment:** Assets-only Worker `2d-basic-games` (`wrangler.jsonc`: `./dist`, `auto-trailing-slash`, `404-page`) at `https://2d-basic-games.cewjh-i.workers.dev`; `public/_headers` enforces `X-Frame-Options: SAMEORIGIN` and iframe-safe CSP; Cloudflare Workers Builds CI/CD active (`npm run verify` + `npx wrangler deploy`).
 - **Multi-Game Architecture:** `1 game = 1 isolated folder` under `games/<slug>/` with `game.manifest.json`, hosted by `apps/hub` via isolated `iframe` + `GameBridge` (`postMessage`).
 - **Watch-Only Spectator UX Standard (`docs/SPECTATOR_UX_PRINCIPLES.md`):** Presentation-only T0–T4 juice (`hit-stop`, `slow-mo`, `1.04–1.16×` clamped zoom, `trauma²` roll shake) keeps `src/sim/` 100% deterministic; CVD-safe `#D946EF` 4th team palette, `computeRoundedShares()` exact `100%` rounding, WCAG-safe flashes, and `prefers-reduced-motion` support.
-- **Territory Battle (`games/territory-battle/`):** Broadcast 9:16 HUD with ghost-bar & leader crown, dynamic `N`-team Voronoi + Lloyd maps, 4 modes (`pong-wars`, `cannon-wheel`, `120°` shape-coded `rps-arena`, and custom `2–4` team Context-Steering `swarm-clash` with configurable `unitHp` `1..6` default `1`), curated `28–60 s` preset seeds, `1×/2×` dock speed & `"Temiz Sahne"` controls.
+- **Territory Battle (`games/territory-battle/`):** Broadcast 9:16 HUD with ghost-bar & leader crown, dynamic `N`-team Voronoi + Lloyd maps, 4 modes (`pong-wars`, `cannon-wheel`, `120°` shape-coded `rps-arena`, and custom `2–4` team Frontier-Push `swarm-clash` with configurable `unitHp` `1..6` default `1`), curated `28–60 s` preset seeds, `1×/2×` dock speed & `"Temiz Sahne"` controls.
+- **Unified Seed Reset & Lock (All 4 Games + Hub):** Reset (`R`, dock button, and Hub `RESET`) generates a fresh random seed by default while `"Tohumu Sabitle"` locks the active seed for deterministic replays across `territory-battle`, `weapon-ball`, `block-breaker`, and `ring-escape`.
 
 ## Open Questions
-- None (awaiting user's decision on `git push` or next game for Spectator UX overhaul).
+- None (awaiting user's choice of next game for Spectator UX overhaul).
 
 ## Standing Context (Read Only When Needed)
 - Spectator UX Principles: [`docs/SPECTATOR_UX_PRINCIPLES.md`](./SPECTATOR_UX_PRINCIPLES.md)
