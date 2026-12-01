@@ -196,7 +196,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Update `src/render/themes.ts`, `src/render/assets.ts`, `src/render/wheels.ts`, and `src/render/renderer.ts` (leader-tinted dynamic backdrop, tactile cells + `110 ms` team-tinted flash, double-rimmed glowing balls with squash/stretch, crisp dark-disc RPS units, self-explanatory labeled power-ups, turret recoil + muzzle flash, single-source top domination bar with ghost-bar + crown + exact `100%` rounding, single-row 2/3-col team strip, legible contrast-safe `cannon-wheel` cards, `0.95 s` live opening hook, lead-change ribbon, and staged confetti Victory Card).
   - Proof: `npm run typecheck && npm run build`
 
-- [ ] **Commit 4:** `feat(territory-battle): add dynamic combo audio, power-up signatures, stingers, and ducking`
+- [x] **Commit 4:** `feat(territory-battle): add dynamic combo audio, power-up signatures, stingers, and ducking`
   - Work: Upgrade `src/audio/soundMap.ts` (combo pentatonic ladder + timbre variation, distinct `bomb`/`split`/`pierce`/`giant` pickup audio, lead-change stinger, final-5s countdown tick, `180 ms` blast ducking) and wire `soundMap` + `PresentationDirector` inside `src/main.ts`.
   - Proof: `npm test -- games/territory-battle && npm run typecheck`
 

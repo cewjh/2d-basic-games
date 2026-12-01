@@ -351,8 +351,12 @@ function bootstrap(): void {
       fx.consumeEvents(events, state);
       fx.update(rawDt, state);
       presentation.consumeEvents(events, state);
-      presentation.update(rawDt, state);
-      soundMap.processEvents(events);
+      const presUpdate = presentation.update(rawDt, state);
+      soundMap.processEvents(events, state.endgameSurge);
+      if (presUpdate.leadChanged) {
+        soundMap.playLeadChange();
+      }
+      soundMap.updateCountdown(state);
 
       if (state.phase === 'running' && now - lastStatsPushAt >= 250) {
         lastStatsPushAt = now;
