@@ -192,7 +192,7 @@ Execute sequentially. Run every commit's proof command before checking off `[x]`
   - Work: Create `src/render/presentation.ts` (`computeRoundedShares`, `getContrastInk`, `mixHex`, `LeadTracker`, `PresentationDirector`) and `tests/presentation.test.ts` (largest-remainder always sums to 100%, luminance ink tests, lead hysteresis anti-flicker, time dilation & `reducedMotion` bypass). Upgrade `src/render/particles.ts` to swap-remove pools, `GlowSpriteCache` (zero `shadowBlur`), `FloatingPopup`, WCAG-capped `StageFlash`, and deterministic 1D value-noise `trauma²` + roll camera shake.
   - Proof: `npm test -- games/territory-battle && npm run typecheck`
 
-- [ ] **Commit 3:** `feat(territory-battle): overhaul 9:16 broadcast HUD, tactile tiles, wheels, actors, and victory choreography`
+- [x] **Commit 3:** `feat(territory-battle): overhaul 9:16 broadcast HUD, tactile tiles, wheels, actors, and victory choreography`
   - Work: Update `src/render/themes.ts`, `src/render/assets.ts`, `src/render/wheels.ts`, and `src/render/renderer.ts` (leader-tinted dynamic backdrop, tactile cells + `110 ms` team-tinted flash, double-rimmed glowing balls with squash/stretch, crisp dark-disc RPS units, self-explanatory labeled power-ups, turret recoil + muzzle flash, single-source top domination bar with ghost-bar + crown + exact `100%` rounding, single-row 2/3-col team strip, legible contrast-safe `cannon-wheel` cards, `0.95 s` live opening hook, lead-change ribbon, and staged confetti Victory Card).
   - Proof: `npm run typecheck && npm run build`
 

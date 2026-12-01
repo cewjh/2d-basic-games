@@ -12,6 +12,10 @@ export interface TerritoryTheme {
   neutralFill: string;
   gridLine: string;
   frontierColor: string;
+  cellHighlight: string;
+  cellShade: string;
+  ambientAlpha: number;
+  pillBg: string;
   hudCardBg: string;
   hudBorder: string;
   textPrimary: string;
@@ -31,9 +35,13 @@ export const TERRITORY_THEMES: Record<ThemeId, TerritoryTheme> = {
     wallFill: '#2E3342',
     wallStroke: '#4B556D',
     neutralFill: '#171A23',
-    gridLine: 'rgba(255, 255, 255, 0.04)',
-    frontierColor: 'rgba(243, 244, 246, 0.35)',
-    hudCardBg: 'rgba(20, 22, 27, 0.92)',
+    gridLine: 'rgba(255, 255, 255, 0.05)',
+    frontierColor: 'rgba(243, 244, 246, 0.55)',
+    cellHighlight: 'rgba(255, 255, 255, 0.09)',
+    cellShade: 'rgba(0, 0, 0, 0.14)',
+    ambientAlpha: 0.14,
+    pillBg: 'rgba(13, 14, 17, 0.88)',
+    hudCardBg: 'rgba(20, 22, 27, 0.94)',
     hudBorder: '#2E3342',
     textPrimary: '#F3F4F6',
     textSecondary: '#A4ACB9',
@@ -50,9 +58,13 @@ export const TERRITORY_THEMES: Record<ThemeId, TerritoryTheme> = {
     wallFill: '#312E81',
     wallStroke: '#22D3EE',
     neutralFill: '#10152B',
-    gridLine: 'rgba(34, 211, 238, 0.08)',
-    frontierColor: 'rgba(255, 255, 255, 0.5)',
-    hudCardBg: 'rgba(13, 17, 36, 0.92)',
+    gridLine: 'rgba(34, 211, 238, 0.09)',
+    frontierColor: 'rgba(255, 255, 255, 0.62)',
+    cellHighlight: 'rgba(255, 255, 255, 0.11)',
+    cellShade: 'rgba(0, 0, 0, 0.16)',
+    ambientAlpha: 0.17,
+    pillBg: 'rgba(9, 11, 18, 0.9)',
+    hudCardBg: 'rgba(13, 17, 36, 0.94)',
     hudBorder: '#263464',
     textPrimary: '#F3F4F6',
     textSecondary: '#94A3B8',
@@ -69,8 +81,12 @@ export const TERRITORY_THEMES: Record<ThemeId, TerritoryTheme> = {
     wallFill: '#453827',
     wallStroke: '#D97706',
     neutralFill: '#1B1611',
-    gridLine: 'rgba(217, 119, 6, 0.07)',
-    frontierColor: 'rgba(253, 224, 71, 0.42)',
+    gridLine: 'rgba(217, 119, 6, 0.08)',
+    frontierColor: 'rgba(253, 224, 71, 0.56)',
+    cellHighlight: 'rgba(254, 243, 199, 0.09)',
+    cellShade: 'rgba(0, 0, 0, 0.16)',
+    ambientAlpha: 0.14,
+    pillBg: 'rgba(16, 14, 12, 0.9)',
     hudCardBg: 'rgba(24, 19, 14, 0.94)',
     hudBorder: '#453827',
     textPrimary: '#FEF3C7',
@@ -88,9 +104,13 @@ export const TERRITORY_THEMES: Record<ThemeId, TerritoryTheme> = {
     wallFill: '#2A3E52',
     wallStroke: '#7DD3FC',
     neutralFill: '#13202D',
-    gridLine: 'rgba(125, 211, 252, 0.07)',
-    frontierColor: 'rgba(224, 242, 254, 0.44)',
-    hudCardBg: 'rgba(14, 23, 34, 0.92)',
+    gridLine: 'rgba(125, 211, 252, 0.08)',
+    frontierColor: 'rgba(224, 242, 254, 0.58)',
+    cellHighlight: 'rgba(240, 249, 255, 0.1)',
+    cellShade: 'rgba(0, 0, 0, 0.14)',
+    ambientAlpha: 0.15,
+    pillBg: 'rgba(11, 17, 24, 0.9)',
+    hudCardBg: 'rgba(14, 23, 34, 0.94)',
     hudBorder: '#2A3E52',
     textPrimary: '#F0F9FF',
     textSecondary: '#9CC0D9',

@@ -11,6 +11,7 @@ import rpsShowdown from '../scenarios/rps-showdown.json';
 import underdogComeback from '../scenarios/underdog-comeback.json';
 import { TerritoryBattleSoundMap } from './audio/soundMap';
 import { FxSystem } from './render/particles';
+import { PresentationDirector } from './render/presentation';
 import { TerritoryBattleRenderer } from './render/renderer';
 import {
   cloneScenario,
@@ -76,12 +77,15 @@ function bootstrap(): void {
   const engine = new TerritoryBattleEngine(currentScenario);
   const renderer = new TerritoryBattleRenderer();
   const fx = new FxSystem();
+  const presentation = new PresentationDirector();
   const soundMap = new TerritoryBattleSoundMap();
 
   const prefersReduced =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   fx.setReducedMotion(prefersReduced);
+  presentation.setReducedMotion(prefersReduced);
+  presentation.reset(engine.getState(), currentScenario.name);
   renderer.preloadAvatars(currentScenario.teams);
 
   let paused = false;
@@ -99,6 +103,7 @@ function bootstrap(): void {
     currentScenario = cloneScenario(nextScenario);
     engine.reset(currentScenario);
     fx.reset();
+    presentation.reset(engine.getState(), currentScenario.name);
     soundMap.reset();
     renderer.preloadAvatars(currentScenario.teams);
     paused = false;
@@ -194,7 +199,7 @@ function bootstrap(): void {
     }
 
     renderer.preloadAvatars(teams);
-    renderer.render(ctx, state, fx);
+    renderer.render(ctx, state, fx, presentation);
   };
 
   const controls = new TerritoryBattleControls(
@@ -262,7 +267,7 @@ function bootstrap(): void {
     loadScenario: (scenario: ScenarioConfig) => {
       const validated = normalizeScenario(scenario);
       applyAndReset(validated.ok ? validated.scenario : scenario);
-      renderer.render(ctx, engine.getState(), fx);
+      renderer.render(ctx, engine.getState(), fx, presentation);
     },
     stepFrame: (fps = 60) => {
       if (!paused) {
@@ -277,10 +282,12 @@ function bootstrap(): void {
       const state = engine.getState();
       fx.consumeEvents(events, state);
       fx.update(dt, state);
+      presentation.consumeEvents(events, state);
+      presentation.update(dt, state);
       return state;
     },
     render: () => {
-      renderer.render(ctx, engine.getState(), fx);
+      renderer.render(ctx, engine.getState(), fx, presentation);
     },
     getState: () => engine.getState(),
     getSummary: () => engine.getSummary(),
@@ -335,12 +342,16 @@ function bootstrap(): void {
     lastTime = now;
 
     if (!paused) {
-      const simDt = rawDt * speed;
-      engine.step(simDt);
+      const simDt = presentation.computeSimDt(rawDt, speed);
+      if (simDt > 0) {
+        engine.step(simDt);
+      }
       const events = engine.drainEvents();
       const state = engine.getState();
       fx.consumeEvents(events, state);
-      fx.update(simDt, state);
+      fx.update(rawDt, state);
+      presentation.consumeEvents(events, state);
+      presentation.update(rawDt, state);
       soundMap.processEvents(events);
 
       if (state.phase === 'running' && now - lastStatsPushAt >= 250) {
@@ -376,7 +387,7 @@ function bootstrap(): void {
       }
     }
 
-    renderer.render(ctx, engine.getState(), fx);
+    renderer.render(ctx, engine.getState(), fx, presentation);
     window.requestAnimationFrame(loop);
   };
 
@@ -387,7 +398,7 @@ function bootstrap(): void {
     controls.dispose();
   });
 
-  renderer.render(ctx, engine.getState(), fx);
+  renderer.render(ctx, engine.getState(), fx, presentation);
   window.requestAnimationFrame(loop);
 }
 

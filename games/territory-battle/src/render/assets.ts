@@ -1,4 +1,4 @@
-import type { EmblemId } from '../sim';
+import type { EmblemId, PowerupKind } from '../sim';
 
 export class AvatarCache {
   private readonly images = new Map<string, HTMLImageElement>();
@@ -254,6 +254,90 @@ export function drawExpressiveEyes(
       ctx.arc(ex + lookX * 0.35 - eyeW * 0.2, eyeY - eyeH * 0.25, eyeW * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  ctx.restore();
+}
+
+export function drawCrownIcon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color = '#FACC15'
+): void {
+  const r = size * 0.5;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#0D0E11';
+  ctx.lineWidth = Math.max(1.5, size * 0.1);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.85, r * 0.55);
+  ctx.lineTo(-r * 0.95, -r * 0.45);
+  ctx.lineTo(-r * 0.35, r * 0.05);
+  ctx.lineTo(0, -r * 0.72);
+  ctx.lineTo(r * 0.35, r * 0.05);
+  ctx.lineTo(r * 0.95, -r * 0.45);
+  ctx.lineTo(r * 0.85, r * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawPowerupGlyph(
+  ctx: CanvasRenderingContext2D,
+  kind: PowerupKind,
+  x: number,
+  y: number,
+  r: number,
+  col: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
+  ctx.lineWidth = Math.max(2.4, r * 0.14);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (kind === 'bomb') {
+    ctx.beginPath();
+    ctx.arc(x, y + 2, r * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(x + r * 0.16, y - r * 0.34);
+    ctx.lineTo(x + r * 0.46, y - r * 0.64);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(x + r * 0.48, y - r * 0.66, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'split') {
+    ctx.beginPath();
+    ctx.arc(x - r * 0.26, y, r * 0.23, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.26, y, r * 0.23, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'pierce') {
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.46, y);
+    ctx.lineTo(x + r * 0.46, y);
+    ctx.moveTo(x + r * 0.08, y - r * 0.34);
+    ctx.lineTo(x + r * 0.46, y);
+    ctx.lineTo(x + r * 0.08, y + r * 0.34);
+    ctx.moveTo(x - r * 0.22, y - r * 0.26);
+    ctx.lineTo(x + r * 0.12, y);
+    ctx.lineTo(x - r * 0.22, y + r * 0.26);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.52, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
