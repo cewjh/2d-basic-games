@@ -8,6 +8,7 @@ import {
 import classicPongWars from '../scenarios/classic-pong-wars.json';
 import quadCannonWheel from '../scenarios/quad-cannon-wheel.json';
 import rpsShowdown from '../scenarios/rps-showdown.json';
+import swarmClash from '../scenarios/swarm-clash.json';
 import underdogComeback from '../scenarios/underdog-comeback.json';
 import { TerritoryBattleSoundMap } from './audio/soundMap';
 import { FxSystem } from './render/particles';
@@ -51,6 +52,7 @@ const PRESET_SCENARIOS: readonly ScenarioConfig[] = [
   classicPongWars as ScenarioConfig,
   quadCannonWheel as ScenarioConfig,
   rpsShowdown as ScenarioConfig,
+  swarmClash as ScenarioConfig,
   underdogComeback as ScenarioConfig
 ];
 

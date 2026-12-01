@@ -3,6 +3,7 @@ import {
   ARENA_SIZE,
   ARENA_X,
   ARENA_Y,
+  isUnitArenaMode,
   type BallEntity,
   type SimEvent,
   type SimState
@@ -348,6 +349,11 @@ export class PresentationDirector {
     if (state.gameMode === 'rps-arena') {
       return 'TAŞ · KAĞIT · MAKAS';
     }
+    if (state.gameMode === 'swarm-clash') {
+      return state.teams.length === 2
+        ? `${state.teams[0]!.label.toUpperCase()} vs ${state.teams[1]!.label.toUpperCase()}`
+        : 'SÜRÜ SAVAŞI';
+    }
     if (state.teams.length === 2) {
       return `${state.teams[0]!.label.toUpperCase()} vs ${state.teams[1]!.label.toUpperCase()}`;
     }
@@ -502,10 +508,9 @@ export class PresentationDirector {
     const shareAlpha = Math.min(1, dt * 11);
     const ghostAlpha = Math.min(1, dt * 3.2);
     for (const team of state.teams) {
-      const target =
-        state.gameMode === 'rps-arena'
-          ? ((state.stats[team.id]?.unitCount ?? 0) / Math.max(1, state.rpsUnits.length)) * 100
-          : state.stats[team.id]?.sharePct ?? 0;
+      const target = isUnitArenaMode(state.gameMode)
+        ? ((state.stats[team.id]?.unitCount ?? 0) / Math.max(1, state.rpsUnits.length)) * 100
+        : state.stats[team.id]?.sharePct ?? 0;
 
       const cur = this.displayShares[team.id] ?? target;
       const next = cur + (target - cur) * shareAlpha;
@@ -519,10 +524,9 @@ export class PresentationDirector {
     // Lead tracking
     const contenders: LeadContender[] = state.teams.map((t) => {
       const st = state.stats[t.id];
-      const score =
-        state.gameMode === 'rps-arena'
-          ? ((st?.unitCount ?? 0) / Math.max(1, state.rpsUnits.length)) * 100
-          : st?.sharePct ?? 0;
+      const score = isUnitArenaMode(state.gameMode)
+        ? ((st?.unitCount ?? 0) / Math.max(1, state.rpsUnits.length)) * 100
+        : st?.sharePct ?? 0;
       return { id: t.id, score, label: t.label, color: t.color };
     });
 

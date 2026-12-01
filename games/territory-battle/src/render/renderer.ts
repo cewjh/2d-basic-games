@@ -5,6 +5,7 @@ import {
   ARENA_Y,
   CELL_NEUTRAL,
   CELL_WALL,
+  isUnitArenaMode,
   STAGE_HEIGHT,
   STAGE_WIDTH,
   type CoreEntity,
@@ -500,10 +501,14 @@ export class TerritoryBattleRenderer {
       ctx.restore();
     }
 
-    // RPS Arena Units (high-contrast dark-disc badge with thick team rim)
+    // Unit Arena actors (RPS shape-coded badges or flexible Swarm Clash units)
     for (let i = 0; i < state.rpsUnits.length; i += 1) {
       const u = state.rpsUnits[i]!;
-      this.renderRpsUnit(ctx, u);
+      if (state.gameMode === 'swarm-clash') {
+        this.renderSwarmUnit(ctx, u, state.showEyes);
+      } else {
+        this.renderRpsUnit(ctx, u);
+      }
     }
 
     // FX layer (shockwaves, additive particles, confetti, WCAG stage flash)
@@ -714,6 +719,93 @@ export class TerritoryBattleRenderer {
     ctx.restore();
   }
 
+  private renderSwarmUnit(
+    ctx: CanvasRenderingContext2D,
+    u: SimState['rpsUnits'][number],
+    showEyes: boolean
+  ): void {
+    ctx.save();
+    const r = u.radius;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath();
+    ctx.arc(u.x + 1.5, u.y + 3, r + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const avatarImg = this.avatars.get(u.avatarUrl);
+    if (avatarImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(avatarImg, u.x - r, u.y - r, r * 2, r * 2);
+      ctx.restore();
+    } else {
+      const bodyColor =
+        u.hitFlash && u.hitFlash > 0
+          ? mixHex(u.color, '#FFFFFF', 0.42)
+          : u.convertFlash > 0
+            ? mixHex(u.color, '#FFFFFF', 0.32)
+            : u.color;
+      ctx.fillStyle = bodyColor;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#0D0E11';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (!showEyes) {
+        drawProceduralEmblem(ctx, u.emblem, u.x, u.y, r * 1.05, getContrastInk(u.color));
+      }
+    }
+
+    if (showEyes) {
+      drawExpressiveEyes(ctx, u.x, u.y, r, u.vx, u.vy, 'normal');
+    }
+
+    if (u.convertFlash > 0) {
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#F3F4F6';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, r + 1, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle HP arc shown ONLY when multi-HP (unitHp >= 2) is active
+    const maxHp = u.maxHp ?? 1;
+    if (maxHp > 1) {
+      const hp = Math.max(0, Math.min(maxHp, u.hp ?? maxHp));
+      const arcR = r + 4.5;
+      ctx.strokeStyle = 'rgba(13, 14, 17, 0.72)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, arcR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (hp > 0) {
+        ctx.strokeStyle = hp === 1 ? '#FACC15' : '#F3F4F6';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(u.x, u.y, arcR, -Math.PI * 0.5, -Math.PI * 0.5 + (hp / maxHp) * Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
   private renderCore(
     ctx: CanvasRenderingContext2D,
     core: CoreEntity,
@@ -875,7 +967,9 @@ export class TerritoryBattleRenderer {
         ? 'ÇARK TOPÇUSU'
         : state.gameMode === 'rps-arena'
           ? 'TAŞ · KAĞIT · MAKAS'
-          : 'BÖLGE SAVAŞI';
+          : state.gameMode === 'swarm-clash'
+            ? 'SÜRÜ SAVAŞI'
+            : 'BÖLGE SAVAŞI';
 
     ctx.fillStyle = theme.textPrimary;
     ctx.font = '700 28px "Chakra Petch", sans-serif';
@@ -887,7 +981,9 @@ export class TerritoryBattleRenderer {
     const contextBadge = state.endgameSurge
       ? state.gameMode === 'rps-arena'
         ? 'SON 2 GRUP!'
-        : 'SICAK CEPHE!'
+        : state.gameMode === 'swarm-clash'
+          ? 'SON DÜZLÜK!'
+          : 'SICAK CEPHE!'
       : state.scenarioId === 'underdog-comeback'
         ? '%12 GERİ DÖNÜŞ'
         : '';
@@ -944,11 +1040,11 @@ export class TerritoryBattleRenderer {
     ctx.roundRect(barX, barY, barW, barH, 12);
     ctx.fill();
 
+    const isUnitArena = isUnitArenaMode(state.gameMode);
     const segments = state.teams.map((t) => {
-      const fallbackVal =
-        state.gameMode === 'rps-arena'
-          ? ((state.stats[t.id]?.unitCount ?? 0) / Math.max(1, state.rpsUnits.length)) * 100
-          : state.stats[t.id]?.sharePct ?? 0;
+      const fallbackVal = isUnitArena
+        ? ((state.stats[t.id]?.unitCount ?? 0) / Math.max(1, state.rpsUnits.length)) * 100
+        : state.stats[t.id]?.sharePct ?? 0;
       const disp = presentation ? presentation.getDisplayShare(t.id) : fallbackVal;
       const ghost = presentation ? presentation.getGhostShare(t.id) : disp;
       return { team: t, disp, ghost };
@@ -994,10 +1090,9 @@ export class TerritoryBattleRenderer {
           ctx.font = '700 24px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const label =
-            state.gameMode === 'rps-arena'
-              ? `${state.stats[seg.team.id]?.unitCount ?? 0}`
-              : `%${pctNum}`;
+          const label = isUnitArena
+            ? `${state.stats[seg.team.id]?.unitCount ?? 0}`
+            : `%${pctNum}`;
           ctx.fillText(label, cursorX + segW * 0.5, barY + barH * 0.5 + 1);
         }
 
@@ -1061,8 +1156,8 @@ export class TerritoryBattleRenderer {
       ctx.fill();
       ctx.stroke();
 
-      const badgeR = count >= 3 ? 26 : 32;
-      const badgeCx = x + badgeR + 18;
+      const badgeR = count >= 4 ? 22 : count === 3 ? 26 : 32;
+      const badgeCx = x + badgeR + (count >= 4 ? 12 : 18);
       const badgeCy = cardY + cardH * 0.5;
       const avatarImg = this.avatars.get(team.avatarUrl);
       if (avatarImg) {
@@ -1092,22 +1187,28 @@ export class TerritoryBattleRenderer {
       ctx.arc(badgeCx, badgeCy, badgeR, 0, Math.PI * 2);
       ctx.stroke();
 
-      const textX = badgeCx + badgeR + 16;
-      const maxTextW = Math.max(60, x + cardW - textX - 14);
+      const textX = badgeCx + badgeR + (count >= 4 ? 10 : 16);
+      const maxTextW = Math.max(54, x + cardW - textX - 10);
       ctx.fillStyle = theme.textPrimary;
-      ctx.font = count >= 3 ? '700 22px "Chakra Petch", sans-serif' : '700 25px "Chakra Petch", sans-serif';
+      ctx.font =
+        count >= 4
+          ? '700 18px "Chakra Petch", sans-serif'
+          : count === 3
+            ? '700 22px "Chakra Petch", sans-serif'
+            : '700 25px "Chakra Petch", sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(team.label.slice(0, 12), textX, cardY + 34, maxTextW);
 
-      const metric =
-        state.gameMode === 'rps-arena'
-          ? `${stat?.unitCount ?? 0} br · %${pctNum}`
-          : `%${pctNum}`;
+      const unitArena = isUnitArenaMode(state.gameMode);
+      const metric = unitArena ? `${stat?.unitCount ?? 0} br · %${pctNum}` : `%${pctNum}`;
       ctx.fillStyle = team.color;
-      ctx.font =
-        state.gameMode === 'rps-arena'
-          ? '700 24px "JetBrains Mono", monospace'
+      ctx.font = unitArena
+        ? count >= 4
+          ? '700 19px "JetBrains Mono", monospace'
+          : '700 24px "JetBrains Mono", monospace'
+        : count >= 4
+          ? '700 26px "JetBrains Mono", monospace'
           : '700 34px "JetBrains Mono", monospace';
       ctx.fillText(metric, textX, cardY + 76, maxTextW);
     }
@@ -1141,6 +1242,12 @@ export class TerritoryBattleRenderer {
       statusText = state.endgameSurge
         ? 'SON 2 GRUP: HIZ ARTIŞI AKTİF!'
         : 'TAŞ > MAKAS > KAĞIT > TAŞ';
+    } else if (state.gameMode === 'swarm-clash') {
+      const hpTag = state.unitHp <= 1 ? 'TEK DOKUNUŞ' : `${state.unitHp} CAN`;
+      const ruleTag = state.rpsRule === 'conversion' ? 'DÖNÜŞTÜRME' : 'ELEME';
+      statusText = state.endgameSurge
+        ? 'SON DÜZLÜK: HIZ ARTIŞI AKTİF!'
+        : `${hpTag} · ${ruleTag}`;
     } else if (state.endgameSurge) {
       statusText = `SICAK CEPHE! HIZ +28% · HEDEF %${state.effectiveDominationPct}`;
     } else if (underdogActive) {
@@ -1199,7 +1306,12 @@ export class TerritoryBattleRenderer {
     if (surge.active) {
       ctx.save();
       ctx.globalAlpha = surge.alpha;
-      const text = state.gameMode === 'rps-arena' ? 'SON 2 GRUP · HIZLANMA!' : 'SON DÜZLÜK · HIZ +28%!';
+      const text =
+        state.gameMode === 'rps-arena'
+          ? 'SON 2 GRUP · HIZLANMA!'
+          : state.gameMode === 'swarm-clash'
+            ? 'SON DÜZLÜK · HIZLANMA!'
+            : 'SON DÜZLÜK · HIZ +28%!';
       ctx.font = '700 26px "Chakra Petch", sans-serif';
       const w = Math.min(720, ctx.measureText(text).width + 64);
       ctx.fillStyle = theme.pillBg;
@@ -1358,7 +1470,7 @@ export class TerritoryBattleRenderer {
       ctx.fillStyle = theme.textPrimary;
       ctx.font = '700 28px "JetBrains Mono", monospace';
       ctx.fillText(
-        state.gameMode === 'rps-arena' ? `${dispUnits} br` : `%${dispPct}`,
+        isUnitArenaMode(state.gameMode) ? `${dispUnits} br` : `%${dispPct}`,
         colCx,
         rowY + 42,
         colW - 14

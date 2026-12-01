@@ -39,11 +39,12 @@ type DrawerTab = 'teams' | 'map';
 const MODE_LABELS: ReadonlyArray<{ id: TerritoryMode; label: string }> = [
   { id: 'pong-wars', label: 'Bölge Savaşı' },
   { id: 'cannon-wheel', label: 'Çark Topçusu' },
-  { id: 'rps-arena', label: 'Taş-Kağıt-Makas' }
+  { id: 'rps-arena', label: 'Taş-Kağıt-Makas' },
+  { id: 'swarm-clash', label: 'Sürü Savaşı' }
 ];
 
 const LAYOUT_LABELS: ReadonlyArray<{ id: MapLayout; label: string }> = [
-  { id: 'split', label: 'Orta Cephe' },
+  { id: 'split', label: 'Dinamik Alan' },
   { id: 'quadrants', label: 'Dört Bölge' },
   { id: 'asymmetric', label: '%12 Geri Dönüş' },
   { id: 'pillars', label: 'Sütunlu Arena' },
@@ -605,7 +606,7 @@ export class TerritoryBattleControls {
     modeLabel.textContent = 'Oyun Modu';
 
     const modeSeg = document.createElement('div');
-    modeSeg.className = 'tb-seg';
+    modeSeg.className = 'tb-seg is-modes';
     for (const m of MODE_LABELS) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -623,6 +624,9 @@ export class TerritoryBattleControls {
           this.draft.rules.mapLayout = 'quadrants';
         } else if (m.id === 'rps-arena') {
           this.draft.rules.mapLayout = 'pillars';
+          this.draft.rules.showEyes = false;
+        } else if (m.id === 'swarm-clash') {
+          this.draft.rules.mapLayout = 'split';
           this.draft.rules.showEyes = false;
         }
         const normalized = normalizeScenario(this.draft);
@@ -967,9 +971,9 @@ export class TerritoryBattleControls {
       );
       this.drawerBodyEl.append(cwGrid);
     } else {
-      const rpsGrid = document.createElement('div');
-      rpsGrid.className = 'tb-grid-2';
-      rpsGrid.append(
+      const unitGrid = document.createElement('div');
+      unitGrid.className = 'tb-grid-2';
+      unitGrid.append(
         this.makeNumberField('Grup Birimi (10-40)', this.draft.rules.unitsPerTeam, 10, 40, (v) => {
           this.draft.rules.unitsPerTeam = v;
         }),
@@ -977,6 +981,22 @@ export class TerritoryBattleControls {
           this.draft.rules.unitSpeed = v;
         })
       );
+
+      this.drawerBodyEl.append(unitGrid);
+
+      if (this.draft.gameMode === 'swarm-clash') {
+        this.drawerBodyEl.append(
+          this.makeNumberField(
+            'Birim Canı (1-6, 1=Tek Dokunuş)',
+            this.draft.rules.unitHp,
+            1,
+            6,
+            (v) => {
+              this.draft.rules.unitHp = v;
+            }
+          )
+        );
+      }
 
       const ruleField = document.createElement('div');
       ruleField.className = 'tb-field';
@@ -1001,7 +1021,7 @@ export class TerritoryBattleControls {
         ruleSeg.append(b);
       }
       ruleField.append(ruleLabel, ruleSeg);
-      this.drawerBodyEl.append(rpsGrid, ruleField);
+      this.drawerBodyEl.append(ruleField);
     }
 
     // Collapsed Gelişmiş Ayarlar
